@@ -1,6 +1,6 @@
 # Salmanesia V2 API
 
-Base path `/api`. Pada Phase 0–1, hanya **login** dan **health** yang tersedia. Baris lain adalah kontrak untuk implementasi fitur. Objek dan array JSON dikembalikan langsung dengan field camelCase; gunakan HTTP exceptions bawaan NestJS. Timestamp menggunakan ISO 8601.
+Base path `/api`. Kelima modul fitur dan health check menyediakan 15 endpoint di source backend. Respons JSON memakai field camelCase dan timestamp ISO 8601. Lihat [verifikasi runtime manual](../backend/README.md#verifikasi-runtime-manual) untuk menguji API standalone.
 
 ## Bentuk data
 
@@ -30,14 +30,14 @@ Normalisasi username dan email dengan trim dan lowercase. Password dipakai apa a
 | GET `/events` | Publik | — | `200 Event[]` | — |
 | GET `/events/:id` | Publik | — | `200 Event` | `404` event tidak ada |
 | POST `/events` | ADMIN | `EventInput` | `201 Event` | `400` input tidak valid |
-| PATCH `/events/:id` | ADMIN | Field `EventInput` yang berubah | `200 Event` | `400` input tidak valid, `404` event tidak ada, `409` kapasitas di bawah jumlah peserta |
+| PATCH `/events/:id` | ADMIN | Field `EventInput` yang berubah | `200 Event` | `400` input tidak valid, `404` event tidak ada, `409` kapasitas di bawah jumlah peserta atau retry habis |
 | DELETE `/events/:id` | ADMIN | — | `204` tanpa body | `404` event tidak ada |
 
 ## Registration dan Attendance
 
 | Method dan path | Akses | Body | Respons | Error |
 | --- | --- | --- | --- | --- |
-| POST `/events/:id/register` | USER | — | `201 Registration` | `404` event tidak ada, `409` sudah terdaftar, penuh, atau tanggal lewat |
+| POST `/events/:id/register` | USER | — | `201 Registration` | `401` akun tidak tersedia, `404` event tidak ada, `409` sudah terdaftar, penuh, tanggal lewat, atau retry habis |
 | GET `/me/tickets` | USER | — | `200 Ticket[]` | — |
 | GET `/events/:id/participants` | ADMIN | — | `200 Registration[]` | `404` event tidak ada |
 | POST `/events/:id/check-in` | ADMIN | `{ ticketId }` | `200 Registration` | `400` ticketId tidak valid, `404` event/tiket tidak ada atau tiket milik event lain, `409` sudah check-in |
@@ -52,10 +52,10 @@ Normalisasi username dan email dengan trim dan lowercase. Password dipakai apa a
 
 | Method dan path | Akses | Body | Respons | Error |
 | --- | --- | --- | --- | --- |
-| POST `/chat` | Authenticated | `{ message, history?: [{ role, content }] }` | `200 { reply }` | `400` input tidak valid, `429` rate limit, `503` provider gagal atau timeout |
+| POST `/chat` | USER atau ADMIN | `{ message, history?: [{ role, content }] }` | `200 { reply }` | `400` input tidak valid, `429` rate limit, `503` Groq belum terkonfigurasi, gagal, atau timeout, atau data event tidak tersedia |
 | GET `/health` | Publik | — | `200 { status: "ok" }` | `503` database tidak tersedia |
 
-Riwayat chat hanya menerima role `user` dan `assistant`. Backend menentukan system prompt, membatasi input dan frekuensi, serta hanya memberikan konteks event publik dan FAQ ke provider.
+Pesan dan isi setiap entri riwayat maksimal 1.000 karakter. Riwayat opsional berisi maksimal 10 entri dengan role `user` atau `assistant`. Batas normalnya satu request tiap tiga detik per akun. Backend menentukan system prompt dan mengambil konteks event dari data publik serta FAQ. Salma AI memerlukan `GROQ_API_KEY` dan `GROQ_MODEL`.
 
 ## Kepemilikan file backend
 

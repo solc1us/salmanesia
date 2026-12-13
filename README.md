@@ -1,6 +1,6 @@
 # Salmanesia V2
 
-Salmanesia mengelola event, registrasi, tiket QR, dan check-in. Frontend saat ini berjalan mandiri dengan mock JSON, localStorage, dan login demo. Backend Phase 0–1 menyediakan login berbasis database dan health check. Fitur API lainnya sudah memiliki modul dan kontrak untuk pengerjaan paralel.
+Salmanesia mengelola event, registrasi, tiket QR, dan check-in. Backend V2 menyediakan 15 endpoint untuk autentikasi, pengelolaan event, registrasi dan tiket, kehadiran dan statistik, Salma AI, serta health check. Frontend masih menggunakan mock JSON, localStorage, dan login demo. Integrasi frontend dengan API belum dimulai.
 
 Gunakan **Node.js 24 LTS** atau **Node.js 22.12+ pada lini 22**, serta npm. Jalankan perintah di folder masing-masing dan pertahankan kedua lockfile. Di PowerShell yang memblokir `npm.ps1`, gunakan `npm.cmd` dan `npx.cmd`.
 
@@ -18,21 +18,15 @@ Vite meneruskan `/api` ke `http://127.0.0.1:3000`. Bila port backend diubah, set
 
 ## Backend
 
-NestJS 11 (Express), TypeScript, Prisma 7 dengan `@prisma/adapter-pg`, PostgreSQL Supabase, JWT, dan bcrypt. Buat `backend/.env` dari `backend/.env.example`. Isi `DATABASE_URL` dengan URL role runtime dan `JWT_SECRET` dengan secret acak yang kuat. `PORT` default 3000 dan `JWT_EXPIRES_IN` default `2h`. `DIRECT_URL` hanya untuk koordinator. Password seed diperlukan saat seeding, sedangkan konfigurasi Groq opsional.
+NestJS 11 (Express), TypeScript, Prisma 7 dengan `@prisma/adapter-pg`, PostgreSQL Supabase, JWT, bcrypt, dan Groq. Buat `backend/.env` dari `backend/.env.example`. Isi `DATABASE_URL` dengan URL role runtime dan `JWT_SECRET` dengan secret acak yang kuat. `PORT` default 3000 dan `JWT_EXPIRES_IN` default `2h`. Isi `GROQ_API_KEY` dan `GROQ_MODEL` untuk mengaktifkan `POST /api/chat`.
 
 ```sh
 cd backend
 npm ci
-npx prisma validate
-npx prisma generate
+npm run build
 npm run start:dev
 ```
 
-Validasi, generate, lint, dan build bisa dilakukan sebelum database siap. Build otomatis menjalankan Prisma generate. Jalankan `npm run lint` dan `npm run build` dari kedua folder untuk verifikasi.
+Jalankan `npm run lint` dan `npm run build` dari `backend/` untuk pemeriksaan lokal. Build otomatis menjalankan Prisma generate. Server menggunakan schema `salmanesia` pada database development yang sudah disiapkan.
 
-| Tersedia di Phase 0–1 | Hasil |
-| --- | --- |
-| `GET /api/health` | `200 {"status":"ok"}` setelah query berhasil, atau `503` saat database tidak tersedia |
-| `POST /api/auth/login` | `200` dengan token dan user, `400` untuk input tidak valid, `401` untuk kredensial salah, atau `503` saat database tidak tersedia |
-
-Koordinator menyiapkan Supabase, menerapkan migrasi, memberi izin runtime, dan menjalankan seed sebelum membagikan konfigurasi runtime. Lihat [setup Supabase dan contoh pemakaian guard](backend/README.md). [Kontrak API dan pembagian file](docs/API.md) menjadi acuan pengerjaan. Spesifikasi produk ada di [PRD backend](backend/PRD.md) dan [PRD frontend](frontend/docs/PRD.md).
+Lihat [setup Supabase, batasan TLS development, dan verifikasi runtime](backend/README.md) serta [kontrak lengkap 15 endpoint](docs/API.md). Spesifikasi produk ada di [PRD backend](backend/PRD.md) dan [PRD frontend](frontend/docs/PRD.md).
