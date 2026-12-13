@@ -1,0 +1,23 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Role } from '../generated/prisma/enums.js';
+import type { AuthenticatedRequest } from './jwt.guard.js';
+
+@Injectable()
+export class AdminGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+    if (user.role !== Role.ADMIN) {
+      throw new ForbiddenException();
+    }
+    return true;
+  }
+}

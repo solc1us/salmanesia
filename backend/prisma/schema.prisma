@@ -1,0 +1,67 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["salmanesia"]
+}
+
+enum Role {
+  USER
+  ADMIN
+
+  @@map("role")
+  @@schema("salmanesia")
+}
+
+model User {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  username      String         @unique
+  email         String         @unique
+  passwordHash  String         @map("password_hash")
+  role          Role           @default(USER)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  registrations Registration[]
+
+  @@map("users")
+  @@schema("salmanesia")
+}
+
+model Event {
+  id            String         @id @default(uuid())
+  title         String
+  category      String
+  description   String
+  location      String
+  city          String
+  date          DateTime       @db.Date
+  startTime     DateTime       @map("start_time") @db.Time(0)
+  image         String         @default("")
+  capacity      Int
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  registrations Registration[]
+
+  @@map("events")
+  @@schema("salmanesia")
+}
+
+model Registration {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  eventId      String    @map("event_id")
+  ticketId     String    @unique @default(dbgenerated("gen_random_uuid()")) @map("ticket_id") @db.Uuid
+  registeredAt DateTime  @default(now()) @map("registered_at") @db.Timestamptz(3)
+  checkedInAt  DateTime? @map("checked_in_at") @db.Timestamptz(3)
+  user         User      @relation(fields: [userId], references: [id])
+  event        Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([eventId])
+  @@map("registrations")
+  @@schema("salmanesia")
+}

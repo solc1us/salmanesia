@@ -1,4 +1,4 @@
 import { Controller } from '@nestjs/common';
 
-@Controller('registrations')
+@Controller()
 export class RegistrationsController {}
