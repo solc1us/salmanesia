@@ -6,7 +6,7 @@
 | ------------ | ----------------------------- |
 | Product      | Salmanesia                    |
 | Version      | 2.0                           |
-| Status       | Proposed Development Baseline |
+| Status       | UAS · Phase 4 |
 | Platform     | Full-Stack Web Application    |
 | Repository   | solc1us/salmanesia            |
 | Team Size    | 5 Members                     |
@@ -445,7 +445,7 @@ Shared infrastructure:
 
 Shared Backend Foundation menyediakan seluruh module registration dan shared dependencies sebelum feature development dimulai.
 
-Setiap anggota hanya mengimplementasikan Controller dan Service pada modulnya selama pengerjaan backend.
+Setiap PIC menangani DTO, controller, service, Swagger, test, integrasi UI dan pengukuran optimasi modulnya. Ikuti [panduan tim](../docs/PHASE-4.md).
 
 # 12. Development Constraints
 
@@ -473,9 +473,7 @@ Setiap anggota hanya mengimplementasikan Controller dan Service pada modulnya se
 - Chat history persistence.
 - AI agent dengan write access.
 - Streaming LLM response.
-- Automated testing suite tambahan.
-- Dedicated QA phase.
-- Deployment.
+- Infrastruktur testing kompleks dan CI/CD khusus.
 
 # 14. Development Verification
 
@@ -494,12 +492,12 @@ Verification mencakup:
 - Pemeriksaan ticket ownership dan check-in.
 - Pemeriksaan chatbot dengan data database aktual.
 
-Tidak diperlukan fase QA atau deployment terpisah.
+UAS mencakup Vitest, dokumentasi Swagger, pengukuran optimasi, verifikasi lintas peran dan deployment. Target production menggunakan Render, Vercel dan Neon. Supabase tetap digunakan untuk development.
 
 # 15. Definition of Done
 
 - NestJS terhubung ke Supabase melalui Prisma.
-- Seluruh 15 endpoint tersedia.
+- Seluruh 15 endpoint awal dan dua endpoint baru untuk pembatalan serta pembuatan deskripsi tersedia. Pencarian, pagination, statistik per event dan fitur opsional mengikuti [kontrak UAS](../docs/API.md).
 - Authentication dan authorization berfungsi.
 - Event CRUD tersimpan dalam database.
 - Registrasi dan tiket digital berfungsi.

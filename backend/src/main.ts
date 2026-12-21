@@ -2,15 +2,13 @@ import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { configureHttp } from './http.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { abortOnError: false });
   const port = Number(app.get(ConfigService).get<string>('PORT') || 3000);
 
-  app.setGlobalPrefix('api');
-  app.enableCors({
-    origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
-  });
+  configureHttp(app);
   app.enableShutdownHooks();
   await app.listen(port);
 }

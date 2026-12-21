@@ -1,4 +1,11 @@
 import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiConflictResponse,
+} from '@nestjs/swagger';
+import { CheckInDto } from './check-in.dto.js';
+import {
   Body,
   Controller,
   Get,
@@ -12,7 +19,9 @@ import { AdminGuard } from '../auth/admin.guard.js';
 import { JwtGuard } from '../auth/jwt.guard.js';
 import { AttendanceService } from './attendance.service.js';
 
+@ApiTags('Attendance')
 @Controller()
+@ApiBearerAuth()
 @UseGuards(JwtGuard, AdminGuard)
 export class AttendanceController {
   constructor(private readonly attendance: AttendanceService) {}
@@ -23,9 +32,11 @@ export class AttendanceController {
   }
 
   @Post('events/:id/check-in')
+  @ApiOkResponse({ description: 'Kehadiran tercatat.' })
+  @ApiConflictResponse({ description: 'Tiket sudah digunakan.' })
   @HttpCode(HttpStatus.OK)
-  checkIn(@Param('id') eventId: string, @Body() body?: { ticketId?: unknown }) {
-    return this.attendance.checkIn(eventId, body?.ticketId);
+  checkIn(@Param('id') eventId: string, @Body() body: CheckInDto) {
+    return this.attendance.checkIn(eventId, body.ticketId);
   }
 
   @Get('admin/stats')

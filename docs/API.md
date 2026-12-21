@@ -67,4 +67,32 @@ Pesan dan isi setiap entri riwayat maksimal 1.000 karakter. Riwayat opsional ber
 | 4 · Attendance | `attendance/attendance.controller.ts`, `attendance/attendance.service.ts` |
 | 5 · Chatbot | `chat/chat.controller.ts`, `chat/chat.service.ts` |
 
-File backend lainnya milik foundation bersama. Setiap anggota melakukan [setup backend](../README.md#backend) dengan kredensial runtime, lalu mengerjakan file yang dimiliki. Contoh injeksi Prisma dan penggunaan guard tersedia di [handoff backend](../backend/README.md#handoff-fitur).
+File backend lainnya milik foundation bersama. Untuk fase UAS, ikuti [pembagian terbaru](PHASE-4.md). Tabel nomor anggota di atas merupakan pembagian awal backend. Setiap anggota melakukan [setup backend](../README.md#backend) dengan kredensial runtime, lalu mengerjakan file yang dimiliki. Contoh injeksi Prisma dan penggunaan guard tersedia di [handoff backend](../backend/README.md#handoff-fitur).
+
+## Kontrak pengembangan UAS · belum aktif pada Phase 4
+
+Pertahankan 15 endpoint di atas sampai implementasi masing-masing selesai. Semua operasi baru memakai awalan /api, tanggal dan jam Asia/Jakarta, serta aturan 401 dan 403 yang sama. Gunakan message berupa string atau array pesan untuk error validasi. Rincian sesi dan pemilik file ada di [panduan tim](PHASE-4.md).
+
+| PIC | Perubahan | Perilaku target |
+|---|---|---|
+| Dhaifullah | GET /events | Tanpa page dan limit tetap Event[]. Jika salah satu ada, gunakan page mulai 1, limit default 8 dan batas 50. Hasil { items, page, limit, total }. Filter opsional search, category, city, status (upcoming atau past). Total menghitung hasil filter sebelum pagination. Tolak parameter tidak valid dengan 400. |
+| Jeremy | DELETE /me/registrations/:id | USER memakai ID registrasi milik sendiri. 204 tanpa body. 404 untuk data asing atau tidak ditemukan. 409 bila sudah check-in atau event sudah dimulai. Hapus secara atomik, pulihkan kursi dan batalkan QR lama. Koordinasikan hak DELETE dengan pemilik database. |
+| Petra | GET /admin/stats | Pertahankan tiga total. Tambahkan perEvent berupa array { eventId, registeredCount, checkedInCount }. Hitung persentase di UI dan tampilkan tanda — saat pendaftar nol. |
+| Salman | POST /events/generate-description | Khusus ADMIN, daftarkan melalui modul Chat. Kirim { title, category, location, points } berupa string. Respons 200 { description }. Tangani 400, 429 dan 503. Komponen memanggil onGenerated(description). Admin masih harus menekan Simpan. |
+| Ariz | PATCH /auth/me (opsional) | Hanya name, username, email. Respons 200 User. Input terlarang 400, duplikat 409. Periksa hak UPDATE dahulu. |
+
+Contoh target untuk GET /api/events?search=React&page=1&limit=8 ketika tidak ada hasil.
+
+```json
+{ "items": [], "page": 1, "limit": 8, "total": 0 }
+```
+
+Contoh target untuk POST /api/events/generate-description.
+
+```json
+{ "title": "Workshop React", "category": "Workshop", "location": "Aula", "points": "Komponen dan state" }
+```
+
+```json
+{ "description": "Pelajari komponen dan state React melalui workshop di Aula." }
+```

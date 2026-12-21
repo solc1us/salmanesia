@@ -20,7 +20,12 @@ export class PrismaService
     }
 
     url.searchParams.delete('schema');
-    url.searchParams.set('sslmode', 'no-verify');
+    url.searchParams.set(
+      'sslmode',
+      config.get<string>('NODE_ENV') === 'production'
+        ? 'verify-full'
+        : 'no-verify',
+    );
 
     super({
       adapter: new PrismaPg(

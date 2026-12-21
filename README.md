@@ -1,6 +1,6 @@
 # Salmanesia V2
 
-Salmanesia mengelola event, registrasi, tiket QR, dan check-in. Backend V2 menyediakan 15 endpoint untuk autentikasi, pengelolaan event, registrasi dan tiket, kehadiran dan statistik, Salma AI, serta health check. Frontend masih menggunakan mock JSON, localStorage, dan login demo. Integrasi frontend dengan API belum dimulai.
+Salmanesia mengelola event, registrasi, tiket QR, dan check-in. Backend V2 menyediakan 15 endpoint untuk autentikasi, pengelolaan event, registrasi dan tiket, kehadiran dan statistik, Salma AI, serta health check. Frontend masih menggunakan mock JSON, localStorage, dan login demo. Fondasi HTTP dan sesi sudah tersedia. Halaman UTS masih menunggu integrasi per modul. Lihat [setup dan pembagian pekerjaan Phase 4](docs/PHASE-4.md).
 
 Gunakan **Node.js 24 LTS** atau **Node.js 22.12+ pada lini 22**, serta npm. Jalankan perintah di folder masing-masing dan pertahankan kedua lockfile. Di PowerShell yang memblokir `npm.ps1`, gunakan `npm.cmd` dan `npx.cmd`.
 

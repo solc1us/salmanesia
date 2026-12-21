@@ -2,6 +2,10 @@
 
 Gunakan [setup backend](../README.md#backend) untuk instalasi, build, dan menjalankan server. `AppModule` mendaftarkan kelima modul fitur (Auth, Events, Registrations, Attendance, dan Chat) serta health check. Semua modul memakai `PrismaService` yang sama dengan pool maksimal dua koneksi per instance. Guard JWT dan admin disediakan oleh `AuthModule`. Lihat [kontrak 15 endpoint](../docs/API.md).
 
+## Fondasi UAS
+
+Jalankan `npm test` untuk Vitest dengan mock Prisma dan Groq. Swagger tersedia di /api/docs dan OpenAPI di /api/docs-json. Ikuti [panduan tim](../docs/PHASE-4.md) untuk konfigurasi CORS, pembagian tugas dan deployment. Konfigurasi TLS development di bawah tidak digunakan bila NODE_ENV=production. Pada production, set CORS_ORIGINS dan gunakan sertifikat yang dapat diverifikasi untuk runtime serta Prisma CLI.
+
 ## Setup Supabase khusus koordinator
 
 1. Buat project development khusus. Undang anggota dari pengaturan organisasi atau project jika paket mendukungnya. Bagikan hanya URL role runtime melalui kanal privat.

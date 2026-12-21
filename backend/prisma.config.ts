@@ -8,7 +8,10 @@ const url = connectionUrl ? URL.parse(connectionUrl) : null;
 
 url?.searchParams.set('schema', 'salmanesia');
 url?.searchParams.set('sslmode', 'require');
-url?.searchParams.set('sslaccept', 'accept_invalid_certs');
+url?.searchParams.set(
+  'sslaccept',
+  process.env.NODE_ENV === 'production' ? 'strict' : 'accept_invalid_certs',
+);
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',

@@ -1,3 +1,4 @@
+import { ApiTags, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -11,11 +12,23 @@ import {
 import { AuthService } from './auth.service.js';
 import { JwtGuard, type AuthenticatedRequest } from './jwt.guard.js';
 
+@ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('register')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      example: {
+        name: 'Peserta Uji',
+        username: 'peserta',
+        email: 'peserta@example.com',
+        password: '',
+      },
+    },
+  })
   register(
     @Body()
     body?: {
@@ -29,12 +42,16 @@ export class AuthController {
   }
 
   @Post('login')
+  @ApiBody({
+    schema: { type: 'object', example: { username: 'peserta', password: '' } },
+  })
   @HttpCode(HttpStatus.OK)
   login(@Body() body?: { username?: unknown; password?: unknown }) {
     return this.auth.login(body?.username, body?.password);
   }
 
   @Get('me')
+  @ApiBearerAuth()
   @UseGuards(JwtGuard)
   me(@Req() request: AuthenticatedRequest) {
     return this.auth.me(request.user.sub);

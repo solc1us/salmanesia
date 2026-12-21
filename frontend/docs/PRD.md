@@ -10,6 +10,12 @@
 
 ---
 
+## Perubahan untuk UAS
+
+Bagian bernomor di bawah merekam desain UTS. Pada UAS, pertahankan layar dan aksesibilitasnya. Gunakan JWT untuk USER dan ADMIN, API untuk data bisnis, serta identitas akun untuk registrasi. Tambahkan filter server, pagination, pembatalan, statistik per event, Salma AI dan draf deskripsi. Pertahankan input manual saat kamera tidak dapat digunakan. Setiap halaman perlu menangani loading, error dan data kosong.
+
+Fase 4 menyediakan client HTTP dan kerangka sesi. Pemindahan halaman dari mock ke API dilakukan bertahap sesuai [panduan tim](../../docs/PHASE-4.md) dan [kontrak API](../../docs/API.md).
+
 ## 1. Product Overview
 
 ### 1.1 Deskripsi Produk

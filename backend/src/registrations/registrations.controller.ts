@@ -1,3 +1,4 @@
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import {
   Controller,
   ForbiddenException,
@@ -11,7 +12,9 @@ import { JwtGuard, type AuthenticatedRequest } from '../auth/jwt.guard.js';
 import { Role } from '../generated/prisma/enums.js';
 import { RegistrationsService } from './registrations.service.js';
 
+@ApiTags('Registrations')
 @Controller()
+@ApiBearerAuth()
 @UseGuards(JwtGuard)
 export class RegistrationsController {
   constructor(private readonly registrations: RegistrationsService) {}

@@ -1,6 +1,8 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from './prisma/prisma.service.js';
 
+@ApiTags('Health')
 @Controller()
 export class AppController {
   constructor(private readonly prisma: PrismaService) {}
