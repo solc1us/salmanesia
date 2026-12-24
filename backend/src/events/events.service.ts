@@ -69,12 +69,47 @@ export class EventsService {
       where.date = query.status === 'upcoming' ? { gte: today } : { lt: today };
     }
 
-    const events = await this.prisma.event.findMany({
-      where,
-      orderBy: [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
-      select: eventSelect,
-    });
-    return events.map((event) => this.formatEvent(event));
+    const orderBy: Prisma.EventOrderByWithRelationInput[] = [
+      { date: 'asc' },
+      { startTime: 'asc' },
+      { id: 'asc' },
+    ];
+    const paginationRequested =
+      query.page !== undefined || query.limit !== undefined;
+
+    if (!paginationRequested) {
+      const events = await this.prisma.event.findMany({
+        where,
+        orderBy,
+        select: eventSelect,
+      });
+      return events.map((event) => this.formatEvent(event));
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 8;
+    const skip = (page - 1) * limit;
+    if (!Number.isSafeInteger(skip)) {
+      throw new BadRequestException('page is too large');
+    }
+
+    const [events, total] = await Promise.all([
+      this.prisma.event.findMany({
+        where,
+        orderBy,
+        skip,
+        take: limit,
+        select: eventSelect,
+      }),
+      this.prisma.event.count({ where }),
+    ]);
+
+    return {
+      items: events.map((event) => this.formatEvent(event)),
+      page,
+      limit,
+      total,
+    };
   }
 
   async findOne(id: string) {

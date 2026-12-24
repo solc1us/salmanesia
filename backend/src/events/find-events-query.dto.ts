@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsIn, IsString, ValidateIf } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsIn, IsInt, IsString, Max, Min, ValidateIf } from 'class-validator';
 
 function trimQueryValue({ value }: { value: unknown }) {
   return typeof value === 'string' ? value.trim() : value;
@@ -45,4 +45,30 @@ export class FindEventsQueryDto {
   })
   @IsIn(['upcoming', 'past'])
   status?: 'upcoming' | 'past';
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: 1,
+    example: 1,
+    description:
+      'Nomor halaman. Jika page atau limit dikirim, nilai default page adalah 1.',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: 1,
+    maximum: 50,
+    example: 8,
+    description:
+      'Jumlah event per halaman. Jika page atau limit dikirim, nilai default limit adalah 8.',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
 }
