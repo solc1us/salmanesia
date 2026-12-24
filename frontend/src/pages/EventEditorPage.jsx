@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import GenerateDescriptionButton from '../components/GenerateDescriptionButton.jsx'
 
 const categories = ['Seminar', 'Workshop', 'Musik', 'Olahraga', 'Seni', 'Kuliner', 'Sosial', 'Kompetisi', 'Komunitas', 'Lainnya']
 const today = () => {
@@ -26,6 +27,7 @@ function EventEditorForm({ eventId }) {
   const navigate = useNavigate()
   const { request } = useAuth()
   const [form, setForm] = useState(emptyForm)
+  const [descriptionPoints, setDescriptionPoints] = useState('')
   const [participantCount, setParticipantCount] = useState(0)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -167,6 +169,25 @@ function EventEditorForm({ eventId }) {
               {categories.map((category) => <option key={category} value={category}>{category}</option>)}
             </select>
           </div>
+          <div>
+            <Label htmlFor="description-points">Poin utama untuk draf AI *</Label>
+            <textarea
+              id="description-points"
+              value={descriptionPoints}
+              onChange={(event) => setDescriptionPoints(event.target.value)}
+              rows={3}
+              placeholder="Contoh: materi praktis, narasumber berpengalaman, sertifikat peserta"
+              className={fieldClass}
+            />
+            <p className="mt-1 text-xs text-slate-500">Poin ini hanya dikirim saat membuat draf dan tidak disimpan sebagai data event.</p>
+          </div>
+          <GenerateDescriptionButton
+            title={form.title}
+            category={form.category}
+            location={form.location}
+            points={descriptionPoints}
+            onGenerated={(description) => setForm((current) => ({ ...current, description }))}
+          />
           <div>
             <Label htmlFor="description">Deskripsi *</Label>
             <textarea id="description" name="description" value={form.description} onChange={change} required rows={4} className={fieldClass} />
