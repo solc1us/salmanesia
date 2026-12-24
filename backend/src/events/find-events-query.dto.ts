@@ -10,6 +10,10 @@ function isPresentQueryValue(_object: unknown, value: unknown) {
   return value !== undefined && value !== '';
 }
 
+function isDefinedQueryValue(_object: unknown, value: unknown) {
+  return value !== undefined;
+}
+
 export class FindEventsQueryDto {
   @ApiPropertyOptional({
     description: 'Cari judul event tanpa membedakan huruf besar dan kecil.',
@@ -43,6 +47,7 @@ export class FindEventsQueryDto {
     description:
       'upcoming mencakup hari ini dan tanggal setelahnya di Asia/Jakarta; past sebelum hari ini.',
   })
+  @ValidateIf(isDefinedQueryValue)
   @IsIn(['upcoming', 'past'])
   status?: 'upcoming' | 'past';
 
@@ -54,6 +59,7 @@ export class FindEventsQueryDto {
       'Nomor halaman. Jika page atau limit dikirim, nilai default page adalah 1.',
   })
   @Type(() => Number)
+  @ValidateIf(isDefinedQueryValue)
   @IsInt()
   @Min(1)
   page?: number;
@@ -67,6 +73,7 @@ export class FindEventsQueryDto {
       'Jumlah event per halaman. Jika page atau limit dikirim, nilai default limit adalah 8.',
   })
   @Type(() => Number)
+  @ValidateIf(isDefinedQueryValue)
   @IsInt()
   @Min(1)
   @Max(50)
