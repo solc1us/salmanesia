@@ -1,34 +1,111 @@
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-export default function QrScanner({ onScan }) {
-  const [cameraStatus, setCameraStatus] = useState('idle')
-  const [message, setMessage] = useState('')
+export default function QrScanner({
+  onScan,
+  disabled = false,
+}) {
+  const [cameraStatus, setCameraStatus] =
+    useState('idle')
+
+  const [imageBusy, setImageBusy] =
+    useState(false)
+
+  const [message, setMessage] =
+    useState('')
+
+  const videoRef = useRef(null)
+  const streamRef = useRef(null)
+  const timerRef = useRef(null)
+
+  const operationRef = useRef(0)
+  const busyRef = useRef(false)
+
+  const latestScan = useRef(onScan)
+  const disabledRef = useRef(disabled)
+
+  useEffect(() => {
+    latestScan.current = onScan
+  }, [onScan])
+
+  // Menghentikan kamera saat komponen ditutup.
+  useEffect(() => {
+    return () => {
+      operationRef.current += 1
+
+      busyRef.current = false
+
+      clearTimeout(timerRef.current)
+
+      streamRef.current
+        ?.getTracks()
+        .forEach((track) => track.stop())
+
+      streamRef.current = null
+    }
+  }, [])
+
+  // Mencegah scan selama proses check-in berlangsung.
+  useEffect(() => {
+    disabledRef.current = disabled
+
+    if (disabled) {
+      operationRef.current += 1
+
+      busyRef.current = false
+
+      clearTimeout(timerRef.current)
+
+      streamRef.current
+        ?.getTracks()
+        .forEach((track) => track.stop())
+
+      streamRef.current = null
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = null
+      }
+
+      setCameraStatus('idle')
+      setImageBusy(false)
+    }
+  }, [disabled])
 
   function stopCamera() {
-    const video = document.getElementById('member5-camera')
+    operationRef.current += 1
 
-    if (video) {
-      video.dataset.scanning = 'false'
+    busyRef.current = false
 
-      if (video.srcObject) {
-        const tracks = video.srcObject.getTracks()
+    clearTimeout(timerRef.current)
 
-        tracks.forEach((track) => {
-          track.stop()
-        })
+    streamRef.current
+      ?.getTracks()
+      .forEach((track) => track.stop())
 
-        video.srcObject = null
-      }
+    streamRef.current = null
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
     }
 
     setCameraStatus('idle')
+    setImageBusy(false)
   }
 
   async function startCamera() {
-    const video = document.getElementById('member5-camera')
+    if (
+      disabled ||
+      disabledRef.current ||
+      busyRef.current
+    ) {
+      return
+    }
 
-    if (!video) return
+    const video = videoRef.current
+
+    if (!video) {
+      return
+    }
 
     setMessage('')
 
@@ -36,94 +113,118 @@ export default function QrScanner({ onScan }) {
       setMessage(
         'Browser tidak mendukung QR Scanner. Gunakan input tiket manual.'
       )
+
       return
     }
 
-    if (
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setMessage(
         'Kamera tidak tersedia. Gunakan localhost atau HTTPS.'
       )
+
       return
     }
 
+    const operation = ++operationRef.current
+
+    busyRef.current = true
+
+    setCameraStatus('starting')
+
+    const isCurrent = () =>
+      operationRef.current === operation &&
+      !disabledRef.current
+
     try {
-      const detector = new window.BarcodeDetector({
-        formats: ['qr_code'],
-      })
+      const detector =
+        new window.BarcodeDetector({
+          formats: ['qr_code'],
+        })
 
-      const scanId = String(Date.now()) + Math.random()
+      const stream =
+        await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'environment',
+          },
+          audio: false,
+        })
 
-      video.dataset.scanning = scanId
-      setCameraStatus('starting')
+      if (!isCurrent()) {
+        stream
+          .getTracks()
+          .forEach((track) => track.stop())
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'environment',
-        },
-        audio: false,
-      })
-
-      if (
-        !video.isConnected ||
-        video.dataset.scanning !== scanId
-      ) {
-        stream.getTracks().forEach((track) => track.stop())
         return
       }
 
+      streamRef.current = stream
+
       video.srcObject = stream
+
       await video.play()
 
-      if (
-        !video.isConnected ||
-        video.dataset.scanning !== scanId
-      ) {
-        stream.getTracks().forEach((track) => track.stop())
+      if (!isCurrent()) {
         return
       }
 
       setCameraStatus('active')
 
       async function scanFrame() {
-        if (
-          !video.isConnected ||
-          video.dataset.scanning !== scanId
-        ) {
-          stream.getTracks().forEach((track) => track.stop())
+        if (!isCurrent()) {
           return
         }
 
         try {
           if (video.readyState >= 2) {
-            const results = await detector.detect(video)
+            const results =
+              await detector.detect(video)
 
-            if (video.dataset.scanning !== scanId) {
+            if (!isCurrent()) {
               return
             }
 
-            if (results.length > 0) {
-              const ticketId = results[0].rawValue
+            if (
+              results.length > 0 &&
+              results[0].rawValue
+            ) {
+              const ticketId =
+                results[0].rawValue
 
               stopCamera()
-              onScan(ticketId)
+
+              await latestScan.current(ticketId)
+
               return
             }
           }
-        } catch {
-          stopCamera()
-          setMessage('Gagal membaca QR dari kamera.')
-          return
-        }
 
-        setTimeout(scanFrame, 350)
+          if (isCurrent()) {
+            timerRef.current = setTimeout(
+              scanFrame,
+              350
+            )
+          }
+        } catch {
+          if (!isCurrent()) {
+            return
+          }
+
+          stopCamera()
+
+          setMessage(
+            'Gagal membaca QR dari kamera.'
+          )
+        }
       }
 
-      scanFrame()
+      void scanFrame()
     } catch {
+      if (!isCurrent()) {
+        return
+      }
+
       stopCamera()
+
       setMessage(
         'Tidak dapat membuka kamera. Periksa izin browser.'
       )
@@ -131,13 +232,25 @@ export default function QrScanner({ onScan }) {
   }
 
   async function handleImageUpload(event) {
-    const file = event.target.files[0]
+    const file = event.target.files?.[0]
 
     event.target.value = ''
 
-    if (!file) return
+    if (
+      !file ||
+      disabled ||
+      disabledRef.current ||
+      imageBusy ||
+      (
+        busyRef.current &&
+        cameraStatus === 'idle'
+      )
+    ) {
+      return
+    }
 
     stopCamera()
+
     setMessage('')
 
     if (
@@ -147,31 +260,68 @@ export default function QrScanner({ onScan }) {
       setMessage(
         'Browser tidak mendukung scan gambar QR. Gunakan input manual.'
       )
+
       return
     }
+
+    const operation = ++operationRef.current
+
+    busyRef.current = true
+
+    setImageBusy(true)
 
     let imageBitmap
 
     try {
-      const detector = new window.BarcodeDetector({
-        formats: ['qr_code'],
-      })
+      const detector =
+        new window.BarcodeDetector({
+          formats: ['qr_code'],
+        })
 
-      imageBitmap = await createImageBitmap(file)
+      imageBitmap =
+        await createImageBitmap(file)
 
-      const results = await detector.detect(imageBitmap)
+      if (
+        operationRef.current !== operation ||
+        disabledRef.current
+      ) {
+        return
+      }
 
-      if (results.length === 0) {
-        setMessage('QR tidak ditemukan pada gambar.')
+      const results =
+        await detector.detect(imageBitmap)
+
+      if (
+        operationRef.current !== operation ||
+        disabledRef.current
+      ) {
+        return
+      }
+
+      if (!results[0]?.rawValue) {
+        setMessage(
+          'QR tidak ditemukan pada gambar.'
+        )
       } else {
-        const ticketId = results[0].rawValue
-        onScan(ticketId)
+        const ticketId =
+          results[0].rawValue
+
+        stopCamera()
+
+        await latestScan.current(ticketId)
       }
     } catch {
-      setMessage('Gambar gagal dibaca. Pilih gambar QR lain.')
+      if (operationRef.current === operation) {
+        setMessage(
+          'Gambar gagal dibaca. Pilih gambar QR lain.'
+        )
+      }
     } finally {
-      if (imageBitmap) {
-        imageBitmap.close()
+      imageBitmap?.close()
+
+      if (operationRef.current === operation) {
+        busyRef.current = false
+        setImageBusy(false)
       }
     }
   }
@@ -184,9 +334,11 @@ export default function QrScanner({ onScan }) {
       </p>
 
       <video
-        id="member5-camera"
+        ref={videoRef}
         className={`w-full rounded-xl bg-slate-900 ${
-          cameraStatus === 'idle' ? 'hidden' : 'block'
+          cameraStatus === 'idle'
+            ? 'hidden'
+            : 'block'
         }`}
         muted
         playsInline
@@ -198,6 +350,7 @@ export default function QrScanner({ onScan }) {
           <button
             type="button"
             onClick={startCamera}
+            disabled={disabled || imageBusy}
             className="rounded-lg bg-teal-700 px-4 py-2 text-white hover:bg-teal-800"
           >
             Buka Kamera
@@ -226,19 +379,44 @@ export default function QrScanner({ onScan }) {
           type="file"
           accept="image/*"
           onChange={handleImageUpload}
+          disabled={disabled || imageBusy}
           className="w-full rounded-lg border border-slate-300 p-2 text-sm"
         />
       </div>
 
       {cameraStatus === 'starting' && (
-        <p role="status" className="text-sm text-slate-600">
+        <p
+          role="status"
+          className="text-sm text-slate-600"
+        >
           Meminta izin kamera...
         </p>
       )}
 
       {cameraStatus === 'active' && (
-        <p role="status" className="text-sm text-teal-700">
+        <p
+          role="status"
+          className="text-sm text-teal-700"
+        >
           Kamera aktif. Silakan arahkan QR Code.
+        </p>
+      )}
+
+      {imageBusy && (
+        <p
+          role="status"
+          className="text-sm text-slate-600"
+        >
+          Membaca gambar QR...
+        </p>
+      )}
+
+      {disabled && (
+        <p
+          role="status"
+          className="text-sm text-slate-600"
+        >
+          Memproses check-in...
         </p>
       )}
 
