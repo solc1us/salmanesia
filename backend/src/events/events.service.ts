@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateEventDto, UpdateEventDto } from './event.dto.js';
 
 const eventSelect = {
   id: true,
@@ -50,7 +51,7 @@ export class EventsService {
     return this.formatEvent(event);
   }
 
-  async create(body: unknown) {
+  async create(body: CreateEventDto) {
     const data = this.validateEvent(body, false);
     const event = await this.prisma.event.create({
       data: { image: '', ...data },
@@ -59,7 +60,7 @@ export class EventsService {
     return this.formatEvent(event);
   }
 
-  async update(id: string, body: unknown) {
+  async update(id: string, body: UpdateEventDto) {
     const data = this.validateEvent(body, true);
     const { capacity } = data;
     const query = { where: { id }, data, select: eventSelect };

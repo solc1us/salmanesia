@@ -1,9 +1,4 @@
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiBody,
-  ApiNoContentResponse,
-} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiNoContentResponse } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -18,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { AdminGuard } from '../auth/admin.guard.js';
 import { JwtGuard } from '../auth/jwt.guard.js';
+import { CreateEventDto, UpdateEventDto } from './event.dto.js';
 import { EventsService } from './events.service.js';
 
 @ApiTags('Events')
@@ -36,32 +32,16 @@ export class EventsController {
   }
 
   @Post()
-  @ApiBody({
-    schema: {
-      type: 'object',
-      example: {
-        title: 'Workshop React',
-        category: 'Workshop',
-        description: 'Belajar React',
-        location: 'Aula',
-        city: 'Bandung',
-        date: '2027-05-10',
-        startTime: '09:00',
-        capacity: 20,
-      },
-    },
-  })
   @ApiBearerAuth()
   @UseGuards(JwtGuard, AdminGuard)
-  create(@Body() body: unknown) {
+  create(@Body() body: CreateEventDto) {
     return this.events.create(body);
   }
 
   @Patch(':id')
-  @ApiBody({ schema: { type: 'object', example: { capacity: 30 } } })
   @ApiBearerAuth()
   @UseGuards(JwtGuard, AdminGuard)
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(@Param('id') id: string, @Body() body: UpdateEventDto) {
     return this.events.update(id, body);
   }
 
