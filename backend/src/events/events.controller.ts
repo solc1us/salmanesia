@@ -9,11 +9,13 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard } from '../auth/admin.guard.js';
 import { JwtGuard } from '../auth/jwt.guard.js';
 import { CreateEventDto, UpdateEventDto } from './event.dto.js';
+import { FindEventsQueryDto } from './find-events-query.dto.js';
 import { EventsService } from './events.service.js';
 
 @ApiTags('Events')
@@ -22,8 +24,8 @@ export class EventsController {
   constructor(private readonly events: EventsService) {}
 
   @Get()
-  findAll() {
-    return this.events.findAll();
+  findAll(@Query() query: FindEventsQueryDto) {
+    return this.events.findAll(query);
   }
 
   @Get(':id')

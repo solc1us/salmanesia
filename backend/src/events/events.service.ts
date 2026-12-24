@@ -7,6 +7,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateEventDto, UpdateEventDto } from './event.dto.js';
+import type { FindEventsQueryDto } from './find-events-query.dto.js';
 
 const eventSelect = {
   id: true,
@@ -33,12 +34,46 @@ const requiredFields = [
   'capacity',
 ];
 
+function getJakartaTodayAsUtcDate() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) =>
+    parts.find((item) => item.type === type)?.value;
+  const year = Number(part('year'));
+  const month = Number(part('month'));
+  const day = Number(part('day'));
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
 @Injectable()
 export class EventsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll() {
-    const events = await this.prisma.event.findMany({ select: eventSelect });
+  async findAll(query: FindEventsQueryDto = {}) {
+    const where: Prisma.EventWhereInput = {};
+    if (query.search) {
+      where.title = { contains: query.search, mode: 'insensitive' };
+    }
+    if (query.category) {
+      where.category = { equals: query.category, mode: 'insensitive' };
+    }
+    if (query.city) {
+      where.city = { equals: query.city, mode: 'insensitive' };
+    }
+    if (query.status) {
+      const today = getJakartaTodayAsUtcDate();
+      where.date = query.status === 'upcoming' ? { gte: today } : { lt: today };
+    }
+
+    const events = await this.prisma.event.findMany({
+      where,
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+      select: eventSelect,
+    });
     return events.map((event) => this.formatEvent(event));
   }
 
