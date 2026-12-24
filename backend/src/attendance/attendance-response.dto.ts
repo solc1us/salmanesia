@@ -1,4 +1,3 @@
-
 import {
   ApiProperty,
   ApiPropertyOptional,
