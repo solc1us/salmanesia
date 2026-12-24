@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import EventCard from '../components/EventCard.jsx'
 import { apiRequest } from '../lib/api.js'
@@ -6,76 +6,67 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+const PAGE_SIZE = 8
+const EVENT_CATEGORIES = [
+  'Seminar',
+  'Workshop',
+  'Musik',
+  'Olahraga',
+  'Seni',
+  'Kuliner',
+  'Sosial',
+  'Kompetisi',
+  'Komunitas',
+  'Lainnya',
+]
+
 export default function ExploreEventsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedCategory = searchParams.get('category') ?? ''
   const selectedCity = searchParams.get('city') ?? ''
   const selectedStatus = searchParams.get('status') ?? ''
   const query = searchParams.get('q') ?? ''
+  const parsedPage = Number(searchParams.get('page'))
+  const currentPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1
   const [debouncedFilters, setDebouncedFilters] = useState(() => ({
     search: searchParams.get('q')?.trim() ?? '',
     category: selectedCategory,
     city: selectedCity,
     status: selectedStatus,
   }))
-  const [allEvents, setAllEvents] = useState(null)
   const [events, setEvents] = useState([])
+  const [pagination, setPagination] = useState({ page: 1, limit: PAGE_SIZE, total: 0 })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [baseReloadKey, setBaseReloadKey] = useState(0)
   const [filterReloadKey, setFilterReloadKey] = useState(0)
   const hasActiveFilters = Boolean(
     query.trim() || selectedCategory || selectedCity || selectedStatus,
   )
   const activeRequest = useRef(null)
-  const hasActiveFiltersRef = useRef(hasActiveFilters)
-
-  useEffect(() => {
-    hasActiveFiltersRef.current = hasActiveFilters
-  }, [hasActiveFilters])
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function loadAllEvents() {
-      try {
-        const result = await apiRequest('/events', { signal: controller.signal })
-        if (!Array.isArray(result)) {
-          throw new Error('Format daftar event dari server tidak valid.')
-        }
-        setAllEvents(result)
-        setEvents(result)
-        setError('')
-        if (!hasActiveFiltersRef.current) setLoading(false)
-      } catch (requestError) {
-        if (!controller.signal.aborted) {
-          setError(requestError.message || 'Event gagal dimuat.')
-          setLoading(false)
-        }
-      }
-    }
-
-    void loadAllEvents()
-    return () => controller.abort()
-  }, [baseReloadKey])
 
   useEffect(() => {
     const timeout = setTimeout(() => {
-      setDebouncedFilters({
+      const nextFilters = {
         search: query.trim(),
         category: selectedCategory,
         city: selectedCity,
         status: selectedStatus,
-      })
+      }
+      setDebouncedFilters((current) =>
+        current.search === nextFilters.search &&
+        current.category === nextFilters.category &&
+        current.city === nextFilters.city &&
+        current.status === nextFilters.status
+          ? current
+          : nextFilters,
+      )
     }, 350)
 
     return () => clearTimeout(timeout)
   }, [query, selectedCategory, selectedCity, selectedStatus])
 
   useEffect(() => {
-    if (allEvents === null) return
     const { search, category, city, status } = debouncedFilters
-    if (!search && !category && !city && !status) return
 
     const controller = new AbortController()
     activeRequest.current = controller
@@ -84,16 +75,36 @@ export default function ExploreEventsPage() {
     if (category) params.set('category', category)
     if (city) params.set('city', city)
     if (status) params.set('status', status)
+    params.set('page', String(currentPage))
+    params.set('limit', String(PAGE_SIZE))
 
     async function loadFilteredEvents() {
       try {
         const result = await apiRequest(`/events?${params.toString()}`, {
           signal: controller.signal,
         })
-        if (!Array.isArray(result)) {
-          throw new Error('Format hasil filter event dari server tidak valid.')
+        if (
+          !result ||
+          !Array.isArray(result.items) ||
+          !Number.isInteger(result.page) ||
+          !Number.isInteger(result.limit) ||
+          !Number.isInteger(result.total)
+        ) {
+          throw new Error('Format hasil daftar event dari server tidak valid.')
         }
-        setEvents(result)
+        const lastPage = Math.max(1, Math.ceil(result.total / result.limit))
+        if (currentPage > lastPage) {
+          controller.abort()
+          setSearchParams((currentParams) => {
+            const nextParams = new URLSearchParams(currentParams)
+            if (lastPage === 1) nextParams.delete('page')
+            else nextParams.set('page', String(lastPage))
+            return nextParams
+          })
+          return
+        }
+        setEvents(result.items)
+        setPagination({ page: result.page, limit: result.limit, total: result.total })
         setError('')
       } catch (requestError) {
         if (!controller.signal.aborted) {
@@ -106,16 +117,7 @@ export default function ExploreEventsPage() {
 
     void loadFilteredEvents()
     return () => controller.abort()
-  }, [allEvents, debouncedFilters, filterReloadKey])
-
-  const categories = useMemo(
-    () => [...new Set((allEvents ?? []).map((event) => event.category))],
-    [allEvents],
-  )
-  const cities = useMemo(
-    () => [...new Set((allEvents ?? []).map((event) => event.city))].sort(),
-    [allEvents],
-  )
+  }, [debouncedFilters, filterReloadKey, currentPage, setSearchParams])
 
   function updateFilters(nextQuery, nextCategory, nextCity, nextStatus) {
     const nextParams = new URLSearchParams()
@@ -126,27 +128,24 @@ export default function ExploreEventsPage() {
     setSearchParams(nextParams)
 
     activeRequest.current?.abort()
-    if (allEvents === null) {
-      if (error) setBaseReloadKey((key) => key + 1)
-      setLoading(true)
-      setError('')
-      return
-    }
-    if (nextQuery.trim() || nextCategory || nextCity || nextStatus) {
-      setLoading(true)
-      setError('')
-    } else {
-      setEvents(allEvents ?? [])
-      setLoading(false)
-      setError('')
-    }
+    setLoading(true)
+    setError('')
+  }
+
+  function changePage(nextPage) {
+    const nextParams = new URLSearchParams(searchParams)
+    if (nextPage === 1) nextParams.delete('page')
+    else nextParams.set('page', String(nextPage))
+    activeRequest.current?.abort()
+    setSearchParams(nextParams)
+    setLoading(true)
+    setError('')
   }
 
   function retry() {
     setLoading(true)
     setError('')
-    if (allEvents === null) setBaseReloadKey((key) => key + 1)
-    else setFilterReloadKey((key) => key + 1)
+    setFilterReloadKey((key) => key + 1)
   }
 
   return (
@@ -178,20 +177,19 @@ export default function ExploreEventsPage() {
             className="min-h-11 w-full rounded-md border border-input bg-white px-3 text-sm text-slate-900 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <option value="">Semua kategori</option>
-            {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            {EVENT_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
           </select>
         </div>
         <div className="space-y-2">
           <Label htmlFor="event-city">Filter kota</Label>
-          <select
+          <Input
             id="event-city"
+            type="search"
             value={selectedCity}
             onChange={(event) => updateFilters(query, selectedCategory, event.target.value, selectedStatus)}
-            className="min-h-11 w-full rounded-md border border-input bg-white px-3 text-sm text-slate-900 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <option value="">Semua kota</option>
-            {cities.map((city) => <option key={city} value={city}>{city}</option>)}
-          </select>
+            placeholder="Semua kota"
+            className="min-h-11 bg-white"
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor="event-status">Status event</Label>
@@ -221,10 +219,35 @@ export default function ExploreEventsPage() {
         </div>
       ) : (
         <>
-          <p className="mt-6 text-sm text-slate-600">{events.length} event ditemukan</p>
+          <p className="mt-6 text-sm text-slate-600">{pagination.total} event ditemukan</p>
           <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {events.map((event) => <EventCard key={event.id} event={event} />)}
           </div>
+          {pagination.total > pagination.limit && (
+            <nav aria-label="Pagination daftar event" className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading || currentPage <= 1}
+                onClick={() => changePage(currentPage - 1)}
+                className="min-h-11 bg-white"
+              >
+                Sebelumnya
+              </Button>
+              <p aria-live="polite" className="min-w-32 text-center text-sm text-slate-600">
+                Halaman {pagination.page} dari {Math.ceil(pagination.total / pagination.limit)}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading || currentPage >= Math.ceil(pagination.total / pagination.limit)}
+                onClick={() => changePage(currentPage + 1)}
+                className="min-h-11 bg-white"
+              >
+                Berikutnya
+              </Button>
+            </nav>
+          )}
         </>
       ))}
     </section>
