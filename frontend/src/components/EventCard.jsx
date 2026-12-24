@@ -11,7 +11,9 @@ function formatDate(date, startTime) {
 }
 
 export default function EventCard({ event, registeredCount = 0 }) {
-  const remainingCapacity = Math.max(event.capacity - registeredCount, 0)
+  const remainingCapacity = Number.isFinite(event.remainingCapacity)
+    ? Math.max(event.remainingCapacity, 0)
+    : Math.max(event.capacity - registeredCount, 0)
   const isFull = remainingCapacity === 0
 
   return (
