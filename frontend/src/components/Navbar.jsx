@@ -1,25 +1,48 @@
 import { useState } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '../context/auth.js'
 
-export default function Navbar({ isAdmin, onLogout }) {
+export default function Navbar() {
+  const { user, loading, logout } = useAuth()
+  const navigate = useNavigate()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const closeMenu = () => setIsMenuOpen(false)
   const linkClass = ({ isActive }) =>
     `inline-flex min-h-11 w-full items-center rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap lg:w-auto ${isActive ? 'bg-teal-50 text-teal-900' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`
 
+  function handleLogout() {
+    closeMenu()
+    logout()
+    navigate('/', { replace: true })
+  }
+
   const menu = (
     <>
       <NavLink to="/" end onClick={closeMenu} className={linkClass}>Beranda</NavLink>
       <NavLink to="/events" onClick={closeMenu} className={linkClass}>Jelajahi Event</NavLink>
-      <NavLink to="/tickets" onClick={closeMenu} className={linkClass}>Tiket Saya</NavLink>
-      {isAdmin ? (
+      {loading ? (
+        <span role="status" className="inline-flex min-h-11 items-center px-3 py-2 text-sm text-slate-500">Memeriksa sesi…</span>
+      ) : user ? (
         <>
-          <NavLink to="/creator" onClick={closeMenu} className={linkClass}>Creator Dashboard</NavLink>
-          <Button type="button" variant="outline" onClick={() => { closeMenu(); onLogout() }} className="min-h-11 w-full justify-start bg-white lg:w-auto lg:justify-center">Logout</Button>
+          {user.role === 'USER' && (
+            <NavLink to="/tickets" onClick={closeMenu} className={linkClass}>Tiket Saya</NavLink>
+          )}
+          {user.role === 'ADMIN' && (
+            <NavLink to="/creator" onClick={closeMenu} className={linkClass}>Creator Dashboard</NavLink>
+          )}
+          <span className="inline-flex min-h-11 items-center px-3 py-2 text-sm font-medium text-slate-700 lg:max-w-44 lg:truncate">
+            {user.name || user.username}
+          </span>
+          <Button type="button" variant="outline" onClick={handleLogout} className="min-h-11 w-full justify-start bg-white lg:w-auto lg:justify-center">Logout</Button>
         </>
       ) : (
-        <Button asChild variant="outline" className="min-h-11 w-full justify-start bg-white lg:w-auto lg:justify-center"><NavLink to="/login" onClick={closeMenu}>Login Admin</NavLink></Button>
+        <>
+          <NavLink to="/register" onClick={closeMenu} className={linkClass}>Daftar</NavLink>
+          <Button asChild variant="outline" className="min-h-11 w-full justify-start bg-white lg:w-auto lg:justify-center">
+            <NavLink to="/login" onClick={closeMenu}>Login</NavLink>
+          </Button>
+        </>
       )}
     </>
   )
