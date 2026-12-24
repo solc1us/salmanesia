@@ -1,4 +1,13 @@
-import { ApiTags, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -9,6 +18,12 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import {
+  LoginDto,
+  RegisterDto,
+  SessionResponseDto,
+  UserResponseDto,
+} from './auth.dto.js';
 import { AuthService } from './auth.service.js';
 import { JwtGuard, type AuthenticatedRequest } from './jwt.guard.js';
 
@@ -18,41 +33,39 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('register')
-  @ApiBody({
-    schema: {
-      type: 'object',
-      example: {
-        name: 'Peserta Uji',
-        username: 'peserta',
-        email: 'peserta@example.com',
-        password: '',
-      },
-    },
+  @ApiCreatedResponse({
+    type: UserResponseDto,
+    description: 'Akun berhasil dibuat dengan role USER.',
   })
-  register(
-    @Body()
-    body?: {
-      name?: unknown;
-      username?: unknown;
-      email?: unknown;
-      password?: unknown;
-    },
-  ) {
-    return this.auth.register(body ?? {});
+  @ApiBadRequestResponse({ description: 'Input tidak valid.' })
+  @ApiConflictResponse({ description: 'Username atau email sudah dipakai.' })
+  register(@Body() body: RegisterDto) {
+    return this.auth.register(body);
   }
 
   @Post('login')
-  @ApiBody({
-    schema: { type: 'object', example: { username: 'peserta', password: '' } },
-  })
   @HttpCode(HttpStatus.OK)
-  login(@Body() body?: { username?: unknown; password?: unknown }) {
-    return this.auth.login(body?.username, body?.password);
+  @ApiOkResponse({
+    type: SessionResponseDto,
+    description: 'Login berhasil.',
+  })
+  @ApiBadRequestResponse({ description: 'Input tidak valid.' })
+  @ApiUnauthorizedResponse({ description: 'Username atau password salah.' })
+  @ApiServiceUnavailableResponse({ description: 'Database tidak tersedia.' })
+  login(@Body() body: LoginDto) {
+    return this.auth.login(body.username, body.password);
   }
 
   @Get('me')
   @ApiBearerAuth()
   @UseGuards(JwtGuard)
+  @ApiOkResponse({
+    type: UserResponseDto,
+    description: 'Data akun yang sedang login.',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token tidak valid, kedaluwarsa, atau akun tidak tersedia.',
+  })
   me(@Req() request: AuthenticatedRequest) {
     return this.auth.me(request.user.sub);
   }
