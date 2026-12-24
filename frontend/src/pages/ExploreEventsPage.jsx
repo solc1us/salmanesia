@@ -1,16 +1,44 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import EventCard from '../components/EventCard.jsx'
-import { useAppData } from '../context/AppDataContext.jsx'
+import { apiRequest } from '../lib/api.js'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 export default function ExploreEventsPage() {
-  const { events, registrations, loading, error } = useAppData()
+  const [events, setEvents] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState(searchParams.get('q') ?? '')
   const selectedCategory = searchParams.get('category') ?? ''
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadEvents() {
+      try {
+        const result = await apiRequest('/events', { signal: controller.signal })
+        if (!Array.isArray(result)) {
+          throw new Error('Format daftar event dari server tidak valid.')
+        }
+        setEvents(result)
+        setError('')
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setError(requestError.message || 'Event gagal dimuat.')
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+
+    void loadEvents()
+    return () => controller.abort()
+  }, [reloadKey])
+
   const categories = useMemo(() => [...new Set(events.map((event) => event.category))], [events])
   const filteredEvents = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
@@ -65,7 +93,10 @@ export default function ExploreEventsPage() {
       </div>
 
       {loading && <p role="status" className="mt-6 rounded-xl border border-slate-200 bg-white p-6">Memuat event...</p>}
-      {error && <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">{error}</p>}
+      {error && <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">
+        <p>{error}</p>
+        <Button type="button" variant="outline" onClick={() => { setLoading(true); setError(''); setReloadKey((key) => key + 1) }} className="mt-4 min-h-11 bg-white">Coba lagi</Button>
+      </div>}
       {!loading && !error && (events.length === 0 ? (
         <p className="mt-6 rounded-xl border border-slate-200 bg-white p-6">Belum ada event.</p>
       ) : filteredEvents.length === 0 ? (
@@ -82,7 +113,7 @@ export default function ExploreEventsPage() {
               <EventCard
                 key={event.id}
                 event={event}
-                registeredCount={registrations.filter((registration) => registration.eventId === event.id).length}
+                registeredCount={event.registeredCount}
               />
             ))}
           </div>
