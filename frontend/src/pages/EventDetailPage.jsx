@@ -1,56 +1,159 @@
-import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { useAppData } from '../context/AppDataContext.jsx'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
+import { useAuth } from '../context/auth.js'
+import { apiRequest } from '../lib/api.js'
+import { formatEventSchedule, todayInJakarta } from '../lib/ticketing-time.js'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import EventCover from '../components/EventCover.jsx'
 
-function formatDate(date, startTime) {
-  return new Intl.DateTimeFormat('id-ID', {
-    dateStyle: 'full',
-    timeStyle: 'short',
-  }).format(new Date(`${date}T${startTime}`))
+function registrationErrorMessage(error) {
+  switch (error.status) {
+    case 400: return 'Data pendaftaran tidak valid.'
+    case 401: return 'Sesi tidak valid. Silakan masuk kembali.'
+    case 403: return 'Akun ini tidak diizinkan mendaftar.'
+    case 404: return 'Event tidak ditemukan.'
+    case 409:
+      if (error.message === 'Event is full') return 'Kuota event sudah penuh.'
+      if (error.message === 'Event date has passed') return 'Tanggal event sudah lewat.'
+      return 'Pendaftaran tidak dapat diproses. Muat ulang tiket atau coba lagi.'
+    default: return error.status
+      ? 'Pendaftaran gagal. Silakan coba lagi.'
+      : 'Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.'
+  }
+}
+
+function UserRegistration({ event, user, request, refreshEvent, blocked }) {
+  const [ownership, setOwnership] = useState('loading')
+  const [ticketVersion, setTicketVersion] = useState(0)
+  const [confirming, setConfirming] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [registered, setRegistered] = useState(false)
+  const [message, setMessage] = useState('')
+  const submission = useRef(null)
+  const isClosed = event.date < todayInJakarta() || event.remainingCapacity <= 0
+
+  useEffect(() => {
+    const controller = new AbortController()
+    request('/me/tickets', { signal: controller.signal })
+      .then((tickets) => {
+        if (!controller.signal.aborted) {
+          setOwnership(tickets.some((ticket) => ticket.eventId === event.id) ? 'owned' : 'available')
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOwnership('error')
+      })
+    return () => controller.abort()
+  }, [event.id, request, ticketVersion])
+
+  useEffect(() => () => submission.current?.abort(), [])
+
+  async function submitRegistration() {
+    if (submission.current || ownership !== 'available' || blocked || isClosed) return
+    const controller = new AbortController()
+    submission.current = controller
+    setSubmitting(true)
+    setMessage('')
+    try {
+      await request(`/events/${encodeURIComponent(event.id)}/register`, { method: 'POST', signal: controller.signal })
+      if (controller.signal.aborted) return
+      setRegistered(true)
+      refreshEvent()
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (error.status === 409 && error.message === 'Already registered for this event') {
+        setOwnership('owned')
+        refreshEvent()
+      } else {
+        setMessage(registrationErrorMessage(error))
+        if (error.status === 404 || error.status === 409) refreshEvent()
+      }
+    } finally {
+      submission.current = null
+      if (!controller.signal.aborted) setSubmitting(false)
+    }
+  }
+
+  if (registered || ownership === 'owned') return (
+    <div role="status" className="mt-6 border-t border-slate-200 pt-6">
+      <h2 className="text-xl font-bold text-slate-900">{registered ? 'Pendaftaran berhasil. Tiketmu sudah terbit!' : 'Kamu sudah terdaftar.'}</h2>
+      <p className="mt-2">Lihat tiket digital dan kode QR di halaman Tiket Saya.</p>
+      <Button asChild className="mt-6 min-h-11 w-full"><Link to="/tickets">Lihat Tiket Saya</Link></Button>
+    </div>
+  )
+
+  return (
+    <div className="mt-6 border-t border-slate-200 pt-6">
+      <h2 className="text-lg font-bold text-slate-900">Daftar event</h2>
+      <p className="mt-3 font-semibold break-words">{user.name}</p>
+      <p className="text-sm break-all">{user.email}</p>
+      {ownership === 'loading' && <p role="status" className="mt-4">Memeriksa tiket…</p>}
+      {ownership === 'error' && (
+        <div className="mt-4">
+          <p role="alert">Status tiket tidak dapat dimuat.</p>
+          <Button variant="outline" className="mt-2" onClick={() => {
+            setOwnership('loading')
+            setTicketVersion((version) => version + 1)
+          }}>Coba lagi</Button>
+        </div>
+      )}
+      {message && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+      {ownership === 'available' && (confirming ? (
+        <div className="mt-4">
+          <p>Konfirmasi pendaftaran dengan akun di atas?</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="outline" disabled={submitting} onClick={() => setConfirming(false)}>Kembali</Button>
+            <Button disabled={isClosed || blocked || submitting} onClick={submitRegistration}>
+              {submitting ? 'Mendaftarkan…' : 'Konfirmasi pendaftaran'}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button disabled={isClosed || blocked} onClick={() => setConfirming(true)} className="mt-6 min-h-11 w-full">Daftar Gratis</Button>
+      ))}
+    </div>
+  )
 }
 
 export default function EventDetailPage() {
   const { eventId } = useParams()
-  const { events, registrations, loading, error, registerAttendee } = useAppData()
-  const event = events.find((item) => item.id === eventId)
-  const [form, setForm] = useState({ participantName: '', participantEmail: '' })
-  const [formError, setFormError] = useState('')
-  const [isRegistering, setIsRegistering] = useState(false)
-  const [registered, setRegistered] = useState(false)
-  const [today] = useState(() => {
-    const now = new Date()
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  })
-  const registeredCount = useMemo(
-    () => registrations.filter((registration) => registration.eventId === eventId).length,
-    [registrations, eventId],
-  )
-  const remainingCapacity = event ? Math.max(event.capacity - registeredCount, 0) : 0
-  const isFull = remainingCapacity === 0
+  return <EventDetail key={eventId} eventId={eventId} />
+}
 
-  function submitRegistration(submitEvent) {
-    submitEvent.preventDefault()
-    setFormError('')
-    setIsRegistering(true)
-    try {
-      registerAttendee(eventId, form)
-      setRegistered(true)
-    } catch (registrationError) {
-      setFormError(registrationError.message)
-    } finally {
-      setIsRegistering(false)
-    }
+function EventDetail({ eventId }) {
+  const { user, loading, request } = useAuth()
+  const location = useLocation()
+  const from = location.pathname + location.search + location.hash
+  const [event, setEvent] = useState(null)
+  const [error, setError] = useState(null)
+  const [eventVersion, setEventVersion] = useState(0)
+  const [refreshing, setRefreshing] = useState(true)
+
+  function refreshEvent() {
+    setRefreshing(true)
+    setError(null)
+    setEventVersion((version) => version + 1)
   }
 
-  if (loading) return <p role="status" className="rounded-xl bg-white p-6">Memuat detail event...</p>
-  if (error) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">{error}</p>
-  if (!event) {
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest(`/events/${encodeURIComponent(eventId)}`, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setEvent(data)
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(error)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRefreshing(false)
+      })
+    return () => controller.abort()
+  }, [eventId, eventVersion])
+
+  if (!event && refreshing) return <p role="status" className="rounded-xl bg-white p-6">Memuat detail event…</p>
+  if (error?.status === 404) {
     return (
       <section className="rounded-xl bg-white p-8 text-center">
         <h1>Event tidak ditemukan</h1>
@@ -60,7 +163,18 @@ export default function EventDetailPage() {
     )
   }
 
-  const isPast = event.date < today
+  const eventError = error?.status
+    ? 'Detail event tidak dapat dimuat. Silakan coba lagi.'
+    : 'Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.'
+  if (!event) return (
+    <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">
+      <p role="alert">{eventError}</p>
+      <Button variant="outline" className="mt-3" onClick={refreshEvent}>Coba lagi</Button>
+    </div>
+  )
+
+  const isPast = event.date < todayInJakarta()
+  const isFull = event.remainingCapacity <= 0
 
   return (
     <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -73,7 +187,7 @@ export default function EventDetailPage() {
             <dl className="mt-8 grid gap-5 sm:grid-cols-2">
               <div>
                 <dt className="text-sm font-medium text-slate-500">Tanggal & waktu</dt>
-                <dd className="mt-1 font-semibold text-slate-900">{formatDate(event.date, event.startTime)}</dd>
+                <dd className="mt-1 font-semibold text-slate-900">{formatEventSchedule(event)}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium text-slate-500">Lokasi</dt>
@@ -90,42 +204,32 @@ export default function EventDetailPage() {
 
       <aside className="min-w-0 lg:sticky lg:top-6">
         <Card className="gap-0 p-6 shadow-sm">
-          {registered ? (
-            <div role="status">
-              <Badge variant="secondary" className="px-3 py-1">Pendaftaran berhasil</Badge>
-              <h2 className="mt-4 text-xl font-bold text-slate-900">Tiketmu sudah terbit.</h2>
-              <p className="mt-2">Lihat tiket digital dan QR code-mu di halaman Tiket Saya.</p>
-              <Button asChild className="mt-6 min-h-11 w-full"><Link to="/tickets">Lihat Tiket Saya</Link></Button>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm text-slate-500">Tiket</p>
+              <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Gratis</p>
             </div>
-          ) : (
+            <Badge variant={isFull ? 'destructive' : 'secondary'} className="px-3 py-1">
+              {isFull ? 'Penuh' : `${event.remainingCapacity} kursi`}
+            </Badge>
+          </div>
+          <p className="mt-2 text-sm text-slate-600">{event.registeredCount} dari {event.capacity} kursi terisi</p>
+          {refreshing && <p role="status" className="mt-3 text-sm">Memperbarui kuota…</p>}
+          {error && (
+            <div className="mt-3">
+              <p role="alert">{eventError}</p>
+              <Button variant="outline" className="mt-2" onClick={refreshEvent}>Muat ulang kuota</Button>
+            </div>
+          )}
+          {isPast && <p className="mt-4 rounded-lg bg-slate-100 p-3 text-sm font-medium text-slate-700">Tanggal event sudah lewat.</p>}
+          {loading ? <p role="status" className="mt-4">Memeriksa sesi…</p> : user?.role === 'USER' ? (
+            <UserRegistration key={user.id} event={event} user={user} request={request} refreshEvent={refreshEvent} blocked={refreshing || Boolean(error)} />
+          ) : user ? (
+            <p className="mt-4 text-sm">Akun ini tidak diizinkan mendaftar sebagai peserta.</p>
+          ) : !isPast && !isFull && (
             <>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm text-slate-500">Tiket</p>
-                  <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Gratis</p>
-                </div>
-                <Badge variant={isFull ? 'destructive' : 'secondary'} className="px-3 py-1">
-                  {isFull ? 'Penuh' : `${remainingCapacity} kursi`}
-                </Badge>
-              </div>
-              <form className="mt-6 border-t border-slate-200 pt-6" onSubmit={submitRegistration} noValidate>
-                <h2 className="text-lg font-bold text-slate-900">Daftar event</h2>
-                {isPast && <p id="event-ended" className="mt-4 rounded-lg bg-slate-100 p-3 text-sm font-medium text-slate-700">Event sudah berakhir</p>}
-                <div className="mt-4 space-y-4">
-                  <div>
-                    <Label htmlFor="participant-name" className="mb-2">Nama lengkap</Label>
-                    <Input id="participant-name" autoComplete="name" required value={form.participantName} onChange={(inputEvent) => setForm({ ...form, participantName: inputEvent.target.value })} className="min-h-11 bg-white" />
-                  </div>
-                  <div>
-                    <Label htmlFor="participant-email" className="mb-2">Email</Label>
-                    <Input id="participant-email" type="email" autoComplete="email" required value={form.participantEmail} onChange={(inputEvent) => setForm({ ...form, participantEmail: inputEvent.target.value })} className="min-h-11 bg-white" />
-                  </div>
-                </div>
-                {formError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{formError}</p>}
-                <Button type="submit" disabled={isPast || isFull || isRegistering} aria-describedby={isPast ? 'event-ended' : undefined} className="mt-6 min-h-11 w-full">
-                  {isFull ? 'Event Penuh' : isRegistering ? 'Mendaftarkan...' : 'Daftar Gratis'}
-                </Button>
-              </form>
+              <p className="mt-4 text-sm">Masuk untuk mendaftar. Jika sesi berakhir, silakan masuk kembali.</p>
+              <Button asChild className="mt-3 min-h-11 w-full"><Link to="/login" state={{ from }}>Masuk untuk Mendaftar</Link></Button>
             </>
           )}
         </Card>
