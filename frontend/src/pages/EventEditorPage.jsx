@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { useAppData } from '../context/AppDataContext.jsx'
+import { useAuth } from '../context/auth.js'
+import { apiRequest } from '../lib/api.js'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import GenerateDescriptionButton from '../components/GenerateDescriptionButton.jsx'
 
 const categories = ['Seminar', 'Workshop', 'Musik', 'Olahraga', 'Seni', 'Kuliner', 'Sosial', 'Kompetisi', 'Komunitas', 'Lainnya']
 const today = () => {
@@ -18,34 +20,65 @@ const emptyForm = {
 
 export default function EventEditorPage() {
   const { eventId } = useParams()
+  return <EventEditorForm key={eventId ?? 'new'} eventId={eventId} />
+}
+
+function EventEditorForm({ eventId }) {
   const navigate = useNavigate()
-  const { events, registrations, loading, error, createEvent, updateEvent } = useAppData()
+  const { request } = useAuth()
   const [form, setForm] = useState(emptyForm)
+  const [descriptionPoints, setDescriptionPoints] = useState('')
+  const [participantCount, setParticipantCount] = useState(0)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const event = eventId ? events.find((item) => item.id === eventId) : null
-  const participantCount = registrations.filter((item) => item.eventId === eventId).length
+  const [detailAttempt, setDetailAttempt] = useState(0)
+  const [detailState, setDetailState] = useState({ key: null, error: null })
+  const detailKey = eventId ? `${eventId}:${detailAttempt}` : null
+  const loading = Boolean(eventId && detailState.key !== detailKey)
+  const pageError = detailState.key === detailKey ? detailState.error : null
 
   useEffect(() => {
-    if (!eventId || !event) return
-    setForm({
-      title: event.title,
-      category: event.category,
-      description: event.description,
-      location: event.location,
-      city: event.city,
-      date: event.date,
-      startTime: event.startTime,
-      image: event.image || '',
-      capacity: String(event.capacity),
-    })
-  }, [eventId, event])
+    if (!eventId) return
+    const controller = new AbortController()
+    const requestKey = `${eventId}:${detailAttempt}`
+
+    async function loadEvent() {
+      try {
+        const event = await apiRequest(`/events/${encodeURIComponent(eventId)}`, {
+          signal: controller.signal,
+        })
+        if (!event || typeof event !== 'object' || Array.isArray(event)) {
+          throw new Error('Format detail event dari server tidak valid.')
+        }
+        setForm({
+          title: event.title,
+          category: event.category,
+          description: event.description,
+          location: event.location,
+          city: event.city,
+          date: event.date,
+          startTime: event.startTime,
+          image: event.image || '',
+          capacity: String(event.capacity),
+        })
+        setParticipantCount(event.registeredCount ?? 0)
+        setDetailState({ key: requestKey, error: null })
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setDetailState({ key: requestKey, error })
+        }
+      }
+    }
+
+    void loadEvent()
+    return () => controller.abort()
+  }, [eventId, detailAttempt])
 
   function change(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setFormError('')
     const capacity = Number(form.capacity)
@@ -58,8 +91,8 @@ export default function EventEditorPage() {
       setFormError('Tanggal event tidak boleh sudah lewat.')
       return
     }
-    if (!Number.isSafeInteger(capacity) || capacity <= 0) {
-      setFormError('Kapasitas harus berupa bilangan bulat positif.')
+    if (!Number.isSafeInteger(capacity) || capacity <= 0 || capacity > 2_147_483_647) {
+      setFormError('Kapasitas harus berupa bilangan bulat positif maksimal 2147483647.')
       return
     }
     if (eventId && capacity < participantCount) {
@@ -76,26 +109,42 @@ export default function EventEditorPage() {
       }
     }
 
+    const payload = {
+      ...form,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      location: form.location.trim(),
+      city: form.city.trim(),
+      image: form.image.trim(),
+      capacity,
+    }
     setSaving(true)
     try {
-      const payload = { ...form, title: form.title.trim(), description: form.description.trim(),
-        location: form.location.trim(), city: form.city.trim(), image: form.image.trim(), capacity }
-      if (eventId) updateEvent(eventId, payload)
-      else createEvent(payload)
+      if (eventId) {
+        await request(`/events/${encodeURIComponent(eventId)}`, { method: 'PATCH', body: payload })
+      } else {
+        await request('/events', { method: 'POST', body: payload })
+      }
       navigate('/creator')
-    } catch (err) {
-      setFormError(err.message || 'Event gagal disimpan.')
+    } catch (error) {
+      setFormError(error.message || 'Event gagal disimpan.')
+    } finally {
       setSaving(false)
     }
   }
 
   if (loading) return <p role="status" className="rounded-xl border border-slate-200 bg-white p-6">Memuat data event...</p>
-  if (error) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">{error}</p>
-  if (eventId && !event) return (
+  if (pageError?.status === 404) return (
     <section className="rounded-xl border border-slate-200 bg-white p-8 text-center">
       <h1>Event tidak ditemukan</h1>
       <p>Event mungkin sudah dihapus atau tautannya tidak valid.</p>
       <Button asChild variant="outline" className="mt-6 min-h-11"><Link to="/creator">Kembali ke dashboard</Link></Button>
+    </section>
+  )
+  if (pageError) return (
+    <section className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">
+      <p role="alert">{pageError.message || 'Data event gagal dimuat.'}</p>
+      <Button type="button" variant="outline" onClick={() => setDetailAttempt((attempt) => attempt + 1)} className="mt-4 min-h-11 bg-white">Coba lagi</Button>
     </section>
   )
 
@@ -120,6 +169,25 @@ export default function EventEditorPage() {
               {categories.map((category) => <option key={category} value={category}>{category}</option>)}
             </select>
           </div>
+          <div>
+            <Label htmlFor="description-points">Poin utama untuk draf AI *</Label>
+            <textarea
+              id="description-points"
+              value={descriptionPoints}
+              onChange={(event) => setDescriptionPoints(event.target.value)}
+              rows={3}
+              placeholder="Contoh: materi praktis, narasumber berpengalaman, sertifikat peserta"
+              className={fieldClass}
+            />
+            <p className="mt-1 text-xs text-slate-500">Poin ini hanya dikirim saat membuat draf dan tidak disimpan sebagai data event.</p>
+          </div>
+          <GenerateDescriptionButton
+            title={form.title}
+            category={form.category}
+            location={form.location}
+            points={descriptionPoints}
+            onGenerated={(description) => setForm((current) => ({ ...current, description }))}
+          />
           <div>
             <Label htmlFor="description">Deskripsi *</Label>
             <textarea id="description" name="description" value={form.description} onChange={change} required rows={4} className={fieldClass} />
@@ -148,7 +216,7 @@ export default function EventEditorPage() {
           </div>
           <div>
             <Label htmlFor="capacity">Kapasitas peserta *</Label>
-            <Input id="capacity" type="number" name="capacity" min={Math.max(1, participantCount)} step="1" value={form.capacity} onChange={change} required aria-describedby={eventId ? 'capacity-help' : undefined} className={fieldClass} />
+            <Input id="capacity" type="number" name="capacity" min={Math.max(1, participantCount)} max={2147483647} step="1" value={form.capacity} onChange={change} required aria-describedby={eventId ? 'capacity-help' : undefined} className={fieldClass} />
             {eventId && <p id="capacity-help" className="mt-2 text-xs">Peserta terdaftar saat ini: {participantCount}.</p>}
           </div>
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:justify-end">
