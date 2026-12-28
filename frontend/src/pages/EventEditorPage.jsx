@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../context/auth.js'
 import { apiRequest } from '../lib/api.js'
+import { todayInJakarta } from '../lib/ticketing-time.js'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -9,10 +10,6 @@ import { Label } from '@/components/ui/label'
 import GenerateDescriptionButton from '../components/GenerateDescriptionButton.jsx'
 
 const categories = ['Seminar', 'Workshop', 'Musik', 'Olahraga', 'Seni', 'Kuliner', 'Sosial', 'Kompetisi', 'Komunitas', 'Lainnya']
-const today = () => {
-  const date = new Date()
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
 const emptyForm = {
   title: '', category: '', description: '', location: '', city: '',
   date: '', startTime: '', image: '', capacity: '100',
@@ -31,6 +28,7 @@ function EventEditorForm({ eventId }) {
   const [participantCount, setParticipantCount] = useState(0)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const saveRequest = useRef(null)
   const [detailAttempt, setDetailAttempt] = useState(0)
   const [detailState, setDetailState] = useState({ key: null, error: null })
   const detailKey = eventId ? `${eventId}:${detailAttempt}` : null
@@ -47,6 +45,7 @@ function EventEditorForm({ eventId }) {
         const event = await apiRequest(`/events/${encodeURIComponent(eventId)}`, {
           signal: controller.signal,
         })
+        if (controller.signal.aborted) return
         if (!event || typeof event !== 'object' || Array.isArray(event)) {
           throw new Error('Format detail event dari server tidak valid.')
         }
@@ -74,12 +73,15 @@ function EventEditorForm({ eventId }) {
     return () => controller.abort()
   }, [eventId, detailAttempt])
 
+  useEffect(() => () => saveRequest.current?.abort(), [])
+
   function change(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
   }
 
   async function submit(event) {
     event.preventDefault()
+    if (saveRequest.current) return
     setFormError('')
     const capacity = Number(form.capacity)
     if (!form.title.trim() || !form.category || !form.description.trim() ||
@@ -87,7 +89,7 @@ function EventEditorForm({ eventId }) {
       setFormError('Lengkapi semua field wajib terlebih dahulu.')
       return
     }
-    if (form.date < today()) {
+    if (form.date < todayInJakarta()) {
       setFormError('Tanggal event tidak boleh sudah lewat.')
       return
     }
@@ -118,18 +120,18 @@ function EventEditorForm({ eventId }) {
       image: form.image.trim(),
       capacity,
     }
+    const controller = new AbortController()
+    saveRequest.current = controller
     setSaving(true)
     try {
-      if (eventId) {
-        await request(`/events/${encodeURIComponent(eventId)}`, { method: 'PATCH', body: payload })
-      } else {
-        await request('/events', { method: 'POST', body: payload })
-      }
-      navigate('/creator')
+      const path = eventId ? `/events/${encodeURIComponent(eventId)}` : '/events'
+      await request(path, { method: eventId ? 'PATCH' : 'POST', body: payload, signal: controller.signal })
+      if (!controller.signal.aborted) navigate('/creator')
     } catch (error) {
-      setFormError(error.message || 'Event gagal disimpan.')
+      if (!controller.signal.aborted) setFormError(error.message || 'Event gagal disimpan.')
     } finally {
-      setSaving(false)
+      saveRequest.current = null
+      if (!controller.signal.aborted) setSaving(false)
     }
   }
 
@@ -203,7 +205,7 @@ function EventEditorForm({ eventId }) {
             </div>
             <div>
               <Label htmlFor="date">Tanggal event *</Label>
-              <Input id="date" type="date" name="date" min={today()} value={form.date} onChange={change} required className={fieldClass} />
+              <Input id="date" type="date" name="date" min={todayInJakarta()} value={form.date} onChange={change} required className={fieldClass} />
             </div>
             <div>
               <Label htmlFor="startTime">Waktu mulai *</Label>

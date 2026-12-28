@@ -1,6 +1,6 @@
 # Salmanesia Backend
 
-Gunakan [setup backend](../README.md#backend) untuk instalasi, build, dan menjalankan server. `AppModule` mendaftarkan kelima modul fitur (Auth, Events, Registrations, Attendance, dan Chat) serta health check. Semua modul memakai `PrismaService` yang sama dengan pool maksimal dua koneksi per instance. Guard JWT dan admin disediakan oleh `AuthModule`. Lihat [kontrak 15 endpoint](../docs/API.md).
+Gunakan [setup backend](../README.md#backend) untuk instalasi, build, dan menjalankan server. `AppModule` mendaftarkan kelima modul fitur (Auth, Events, Registrations, Attendance, dan Chat) serta health check. Semua modul memakai `PrismaService` yang sama dengan pool maksimal dua koneksi per instance. Guard JWT dan admin disediakan oleh `AuthModule`. Lihat [kontrak 17 operasi API](../docs/API.md).
 
 ## Fondasi UAS
 
@@ -46,10 +46,10 @@ Migrasi menyediakan tabel, foreign key, indeks, dan `CHECK (capacity > 0)`. Sete
 ```sql
 GRANT SELECT, INSERT ON salmanesia.users TO salmanesia_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON salmanesia.events TO salmanesia_app;
-GRANT SELECT, INSERT, UPDATE ON salmanesia.registrations TO salmanesia_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON salmanesia.registrations TO salmanesia_app;
 ```
 
-Izin hanya berlaku untuk tiga tabel aplikasi. Role runtime tidak memiliki schema, hak CREATE pada schema, atau akses ke tabel riwayat migrasi. Untuk perubahan schema berikutnya, tinjau izin tabel baru secara eksplisit. Koordinator saja yang menerapkan migrasi.
+Pembatalan tiket memerlukan `DELETE` pada `salmanesia.registrations`. Sebelum uji tulis Phase 8.5, koordinator perlu memeriksa apakah role runtime khusus sudah dibuat dan apakah role yang benar memiliki izin ini; jangan menganggap grant sudah diterapkan. Izin hanya berlaku untuk tiga tabel aplikasi. Role runtime tidak memiliki schema, hak CREATE pada schema, atau akses ke tabel riwayat migrasi. Untuk perubahan schema berikutnya, tinjau izin tabel baru secara eksplisit. Koordinator saja yang menerapkan migrasi.
 
 ```sh
 npm run build
@@ -70,7 +70,7 @@ Pemeriksaan Phase 3 mencakup pembacaan source, lint, dan build. Langkah berikut 
 
 ## Handoff fitur
 
-Lihat [kontrak dan kepemilikan file](../docs/API.md). Gunakan import relatif berakhiran `.js` pada source TypeScript backend agar cocok dengan ESM NodeNext. Berikut contoh pola injeksi di service dan guard di controller.
+Lihat [kontrak API](../docs/API.md) dan [kepemilikan modul](../docs/team-task.md). Gunakan import relatif berakhiran `.js` pada source TypeScript backend agar cocok dengan ESM NodeNext. Berikut contoh pola injeksi di service dan guard di controller.
 
 ```ts
 import { Controller, Get, Injectable, Req, UseGuards } from '@nestjs/common';

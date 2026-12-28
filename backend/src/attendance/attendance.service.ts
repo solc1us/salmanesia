@@ -48,54 +48,50 @@ export class AttendanceService {
       ticketId.length !== 36 ||
       !ticketIdPattern.test(ticketId)
     ) {
-      throw new BadRequestException(
-        'ticketId must be a valid UUID',
-      );
+      throw new BadRequestException('ticketId must be a valid UUID');
     }
 
-    const [updated] =
-      await this.prisma.registration.updateManyAndReturn({
-        where: {
-          ticketId,
-          eventId,
-          checkedInAt: null,
-        },
-        data: {
-          checkedInAt: new Date(),
-        },
-        select: registrationSelect,
-      });
+    const [updated] = await this.prisma.registration.updateManyAndReturn({
+      where: {
+        ticketId,
+        eventId,
+        checkedInAt: null,
+      },
+      data: {
+        checkedInAt: new Date(),
+      },
+      select: registrationSelect,
+    });
 
     if (updated) {
       return this.formatRegistration(updated);
     }
 
-    const checkedIn =
-      await this.prisma.registration.findUnique({
-        where: {
-          ticketId,
-          eventId,
-          checkedInAt: {
-            not: null,
-          },
+    const checkedIn = await this.prisma.registration.findUnique({
+      where: {
+        ticketId,
+        eventId,
+        checkedInAt: {
+          not: null,
         },
-        select: {
-          id: true,
-        },
-      });
+      },
+      select: {
+        id: true,
+      },
+    });
 
     if (checkedIn) {
-      throw new ConflictException(
-        'Ticket is already checked in',
-      );
+      throw new ConflictException('Ticket is already checked in');
     }
 
-    throw new NotFoundException(
-      'Ticket not found for this event',
-    );
+    throw new NotFoundException('Ticket not found for this event');
   }
 
   async getStats() {
+    const groupQuery = this.prisma.registration.groupBy({
+      by: ['eventId'],
+      _count: { _all: true, checkedInAt: true },
+    });
     const [events, groups] = await this.prisma.$transaction(
       [
         this.prisma.event.findMany({
@@ -104,13 +100,7 @@ export class AttendanceService {
           },
         }),
 
-        this.prisma.registration.groupBy({
-          by: ['eventId'],
-          _count: {
-            _all: true,
-            checkedInAt: true,
-          },
-        }),
+        groupQuery,
       ],
       {
         isolationLevel: 'RepeatableRead',
@@ -118,9 +108,7 @@ export class AttendanceService {
     );
 
     const countsByEvent = new Map(
-      groups.map(
-        (group) => [group.eventId, group._count] as const,
-      ),
+      groups.map((group) => [group.eventId, group._count] as const),
     );
 
     const perEvent = events.map(({ id }) => {

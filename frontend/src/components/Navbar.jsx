@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { startTransition, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '../context/auth.js'
@@ -13,8 +13,12 @@ export default function Navbar() {
 
   function handleLogout() {
     closeMenu()
-    logout()
-    navigate('/', { replace: true })
+    // Keep session state and navigation in the same transition so the guard
+    // does not redirect the old protected route to login during logout.
+    startTransition(() => {
+      logout()
+      navigate('/', { replace: true })
+    })
   }
 
   const menu = (

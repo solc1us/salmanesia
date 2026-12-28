@@ -25,7 +25,8 @@ export class FindEventsQueryDto {
   search?: string;
 
   @ApiPropertyOptional({
-    description: 'Filter kategori event secara sama persis.',
+    description:
+      'Filter kategori lengkap tanpa membedakan huruf besar dan kecil.',
     example: 'Workshop',
   })
   @Transform(trimQueryValue)
@@ -34,7 +35,8 @@ export class FindEventsQueryDto {
   category?: string;
 
   @ApiPropertyOptional({
-    description: 'Filter kota event secara sama persis.',
+    description:
+      'Filter nama kota lengkap tanpa membedakan huruf besar dan kecil.',
     example: 'Bandung',
   })
   @Transform(trimQueryValue)

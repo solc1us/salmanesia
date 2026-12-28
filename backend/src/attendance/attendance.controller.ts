@@ -48,9 +48,7 @@ import { AttendanceService } from './attendance.service.js';
 })
 @UseGuards(JwtGuard, AdminGuard)
 export class AttendanceController {
-  constructor(
-    private readonly attendance: AttendanceService,
-  ) {}
+  constructor(private readonly attendance: AttendanceService) {}
 
   @Get('events/:id/participants')
   @ApiOperation({
@@ -68,9 +66,7 @@ export class AttendanceController {
     type: AttendanceErrorDto,
     description: 'Event tidak ditemukan.',
   })
-  findParticipants(
-    @Param('id') eventId: string,
-  ) {
+  findParticipants(@Param('id') eventId: string) {
     return this.attendance.findParticipants(eventId);
   }
 
@@ -105,14 +101,8 @@ export class AttendanceController {
     description: 'Tiket sudah digunakan.',
   })
   @HttpCode(HttpStatus.OK)
-  checkIn(
-    @Param('id') eventId: string,
-    @Body() body: CheckInDto,
-  ) {
-    return this.attendance.checkIn(
-      eventId,
-      body.ticketId,
-    );
+  checkIn(@Param('id') eventId: string, @Body() body: CheckInDto) {
+    return this.attendance.checkIn(eventId, body.ticketId);
   }
 
   @Get('admin/stats')

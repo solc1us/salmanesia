@@ -6,25 +6,10 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '../context/auth.js'
+import { getAuthRedirect } from '../lib/auth-redirect.js'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const textEncoder = new TextEncoder()
-
-function isRouteMatch(path, prefix) {
-  return path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?')
-}
-
-function getRegisterRedirect(from) {
-  const isSafePath =
-    typeof from === 'string' &&
-    from.startsWith('/') &&
-    !from.startsWith('//') &&
-    !isRouteMatch(from, '/login') &&
-    !isRouteMatch(from, '/register') &&
-    !isRouteMatch(from, '/creator')
-
-  return isSafePath ? from : '/tickets'
-}
 
 function getRegisterErrorMessage(error) {
   if (!error?.status) return 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.'
@@ -57,7 +42,7 @@ export default function RegisterPage() {
   }
 
   if (user && !submitting) {
-    const target = user.role === 'ADMIN' ? '/creator' : getRegisterRedirect(from)
+    const target = getAuthRedirect(from, user.role)
     return <Navigate to={target} replace />
   }
 
@@ -94,11 +79,11 @@ export default function RegisterPage() {
         password,
       })
       if (result.loggedIn) {
-        navigate(getRegisterRedirect(from), { replace: true })
+        navigate(getAuthRedirect(from, 'USER'), { replace: true })
       } else {
         navigate('/login', {
           replace: true,
-          state: { from, registeredMessage: 'Akun berhasil dibuat. Silakan login.' },
+          state: { from: getAuthRedirect(from, 'USER'), registeredMessage: 'Akun berhasil dibuat. Silakan login.' },
         })
       }
     } catch (err) {

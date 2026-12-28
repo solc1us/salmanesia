@@ -1,6 +1,6 @@
 # Salmanesia V2
 
-Salmanesia mengelola event, registrasi, tiket QR, dan check-in. Backend V2 menyediakan 15 endpoint untuk autentikasi, pengelolaan event, registrasi dan tiket, kehadiran dan statistik, Salma AI, serta health check. Frontend masih menggunakan mock JSON, localStorage, dan login demo. Fondasi HTTP dan sesi sudah tersedia. Halaman UTS masih menunggu integrasi per modul. Lihat [setup dan pembagian pekerjaan Phase 4](docs/PHASE-4.md).
+Salmanesia mengelola event, registrasi, tiket QR, dan check-in. Frontend memakai REST API dan sesi JWT, bukan login demo atau data mock. Backend menyediakan 17 operasi untuk autentikasi, pengelolaan event, registrasi dan tiket, kehadiran dan statistik, Salma AI, serta health check. Lihat [integrasi dan checklist Phase 8](docs/PHASE-8.md).
 
 Gunakan **Node.js 24 LTS** atau **Node.js 22.12+ pada lini 22**, serta npm. Jalankan perintah di folder masing-masing dan pertahankan kedua lockfile. Di PowerShell yang memblokir `npm.ps1`, gunakan `npm.cmd` dan `npx.cmd`.
 
@@ -29,4 +29,4 @@ npm run start:dev
 
 Jalankan `npm run lint` dan `npm run build` dari `backend/` untuk pemeriksaan lokal. Build otomatis menjalankan Prisma generate. Server menggunakan schema `salmanesia` pada database development yang sudah disiapkan.
 
-Lihat [setup Supabase, batasan TLS development, dan verifikasi runtime](backend/README.md) serta [kontrak lengkap 15 endpoint](docs/API.md). Spesifikasi produk ada di [PRD backend](backend/PRD.md) dan [PRD frontend](frontend/docs/PRD.md).
+Lihat [setup Supabase, batasan TLS development, dan verifikasi runtime](backend/README.md) serta [kontrak lengkap 17 operasi API](docs/API.md). Spesifikasi produk ada di [PRD backend](backend/PRD.md) dan [PRD frontend](frontend/docs/PRD.md).

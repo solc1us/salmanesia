@@ -6,27 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '../context/auth.js'
-
-function isRouteMatch(path, prefix) {
-  return path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?')
-}
-
-function getRedirectTarget(from, role) {
-  const isSafePath =
-    typeof from === 'string' &&
-    from.startsWith('/') &&
-    !from.startsWith('//') &&
-    !isRouteMatch(from, '/login') &&
-    !isRouteMatch(from, '/register')
-
-  if (isSafePath) {
-    if (isRouteMatch(from, '/creator') && role !== 'ADMIN') return '/tickets'
-    if (isRouteMatch(from, '/tickets') && role !== 'USER') return '/creator'
-    return from
-  }
-
-  return role === 'ADMIN' ? '/creator' : '/tickets'
-}
+import { getAuthRedirect } from '../lib/auth-redirect.js'
 
 function getLoginErrorMessage(error) {
   if (!error?.status) return 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.'
@@ -56,7 +36,7 @@ export default function LoginPage() {
   }
 
   if (user && !submitting) {
-    return <Navigate to={getRedirectTarget(from, user.role)} replace />
+    return <Navigate to={getAuthRedirect(from, user.role)} replace />
   }
 
   async function handleSubmit(event) {
@@ -71,7 +51,7 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       const loggedInUser = await login(trimmedUsername, password)
-      navigate(getRedirectTarget(from, loggedInUser.role), { replace: true })
+      navigate(getAuthRedirect(from, loggedInUser.role), { replace: true })
     } catch (err) {
       setError(getLoginErrorMessage(err))
       setSubmitting(false)

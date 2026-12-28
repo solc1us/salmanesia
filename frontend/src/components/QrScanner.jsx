@@ -1,10 +1,11 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 
-import { useEffect, useRef, useState } from 'react'
+export default function QrScanner({ onScan, disabled = false }) {
+  // Check-in replaces the active scanner, releasing its resources and resetting its UI.
+  return <ScannerControls key={String(disabled)} onScan={onScan} disabled={disabled} />
+}
 
-export default function QrScanner({
-  onScan,
-  disabled = false,
-}) {
+function ScannerControls({ onScan, disabled }) {
   const [cameraStatus, setCameraStatus] =
     useState('idle')
 
@@ -22,14 +23,13 @@ export default function QrScanner({
   const busyRef = useRef(false)
 
   const latestScan = useRef(onScan)
-  const disabledRef = useRef(disabled)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestScan.current = onScan
   }, [onScan])
 
   // Menghentikan kamera saat komponen ditutup.
-  useEffect(() => {
+  useLayoutEffect(() => {
     return () => {
       operationRef.current += 1
 
@@ -44,32 +44,6 @@ export default function QrScanner({
       streamRef.current = null
     }
   }, [])
-
-  // Mencegah scan selama proses check-in berlangsung.
-  useEffect(() => {
-    disabledRef.current = disabled
-
-    if (disabled) {
-      operationRef.current += 1
-
-      busyRef.current = false
-
-      clearTimeout(timerRef.current)
-
-      streamRef.current
-        ?.getTracks()
-        .forEach((track) => track.stop())
-
-      streamRef.current = null
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = null
-      }
-
-      setCameraStatus('idle')
-      setImageBusy(false)
-    }
-  }, [disabled])
 
   function stopCamera() {
     operationRef.current += 1
@@ -95,7 +69,6 @@ export default function QrScanner({
   async function startCamera() {
     if (
       disabled ||
-      disabledRef.current ||
       busyRef.current
     ) {
       return
@@ -132,8 +105,7 @@ export default function QrScanner({
     setCameraStatus('starting')
 
     const isCurrent = () =>
-      operationRef.current === operation &&
-      !disabledRef.current
+      operationRef.current === operation
 
     try {
       const detector =
@@ -239,7 +211,6 @@ export default function QrScanner({
     if (
       !file ||
       disabled ||
-      disabledRef.current ||
       imageBusy ||
       (
         busyRef.current &&
@@ -281,20 +252,14 @@ export default function QrScanner({
       imageBitmap =
         await createImageBitmap(file)
 
-      if (
-        operationRef.current !== operation ||
-        disabledRef.current
-      ) {
+      if (operationRef.current !== operation) {
         return
       }
 
       const results =
         await detector.detect(imageBitmap)
 
-      if (
-        operationRef.current !== operation ||
-        disabledRef.current
-      ) {
+      if (operationRef.current !== operation) {
         return
       }
 
