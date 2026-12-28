@@ -1,12 +1,38 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import EventCard from '../components/EventCard.jsx'
 import EventCover from '../components/EventCover.jsx'
-import { useAppData } from '../context/AppDataContext.jsx'
+import { useAuth } from '../context/auth.js'
+import { apiRequest } from '../lib/api.js'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 
+const ChatPanel = lazy(() => import('../components/ChatPanel.jsx'))
+
 export default function LandingPage() {
-  const { events, registrations, loading, error } = useAppData()
+  const { user, loading: sessionLoading } = useAuth()
+  const [events, setEvents] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [chatOpen, setChatOpen] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    apiRequest('/events', { signal })
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error('Invalid event list')
+        if (!signal.aborted) setEvents(data)
+      })
+      .catch(() => {
+        if (!signal.aborted) setError('Gagal memuat event. Coba muat ulang halaman.')
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
   const featuredEvents = events.slice(0, 3)
   const heroEvent = featuredEvents[0]
   const categories = [...new Set(events.map((event) => event.category))].slice(0, 6)
@@ -52,6 +78,29 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <section aria-labelledby="salma-title" className="rounded-2xl border border-teal-200 bg-teal-50 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 id="salma-title" className="text-xl font-bold text-teal-950">Tanya Salman AI</h2>
+            <p className="mt-1 text-sm text-teal-900">Cari tahu jadwal, sisa kursi, dan cara daftar event.</p>
+          </div>
+          {sessionLoading ? (
+            <p role="status">Memeriksa sesi...</p>
+          ) : user ? (
+            <Button type="button" aria-expanded={chatOpen} onClick={() => setChatOpen(!chatOpen)}>
+              {chatOpen ? 'Tutup chat' : 'Buka chat'}
+            </Button>
+          ) : (
+            <Button asChild><Link to="/login">Masuk untuk bertanya</Link></Button>
+          )}
+        </div>
+        {user && !sessionLoading && chatOpen && (
+          <Suspense fallback={<p role="status" className="mt-4">Memuat chat...</p>}>
+            <ChatPanel key={user.id ?? user.username} />
+          </Suspense>
+        )}
+      </section>
+
       <section aria-labelledby="featured-events-title">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -71,7 +120,7 @@ export default function LandingPage() {
                 <EventCard
                   key={event.id}
                   event={event}
-                  registeredCount={registrations.filter((registration) => registration.eventId === event.id).length}
+                  registeredCount={event.registeredCount}
                 />
               ))}
             </div>
