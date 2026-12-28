@@ -26,9 +26,17 @@ export class AttendanceService {
   async findParticipants(eventId: string) {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
-      select: { registrations: { select: registrationSelect } },
+      select: {
+        registrations: {
+          select: registrationSelect,
+        },
+      },
     });
-    if (!event) throw new NotFoundException('Event not found');
+
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
     return event.registrations.map((registration) =>
       this.formatRegistration(registration),
     );
@@ -40,32 +48,106 @@ export class AttendanceService {
       ticketId.length !== 36 ||
       !ticketIdPattern.test(ticketId)
     ) {
-      throw new BadRequestException('ticketId must be a valid UUID');
+      throw new BadRequestException(
+        'ticketId must be a valid UUID',
+      );
     }
 
-    const [updated] = await this.prisma.registration.updateManyAndReturn({
-      where: { ticketId, eventId, checkedInAt: null },
-      data: { checkedInAt: new Date() },
-      select: registrationSelect,
-    });
-    if (updated) return this.formatRegistration(updated);
+    const [updated] =
+      await this.prisma.registration.updateManyAndReturn({
+        where: {
+          ticketId,
+          eventId,
+          checkedInAt: null,
+        },
+        data: {
+          checkedInAt: new Date(),
+        },
+        select: registrationSelect,
+      });
 
-    const checkedIn = await this.prisma.registration.findUnique({
-      where: { ticketId, eventId, checkedInAt: { not: null } },
-      select: { id: true },
-    });
-    if (checkedIn) throw new ConflictException('Ticket is already checked in');
-    throw new NotFoundException('Ticket not found for this event');
+    if (updated) {
+      return this.formatRegistration(updated);
+    }
+
+    const checkedIn =
+      await this.prisma.registration.findUnique({
+        where: {
+          ticketId,
+          eventId,
+          checkedInAt: {
+            not: null,
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+    if (checkedIn) {
+      throw new ConflictException(
+        'Ticket is already checked in',
+      );
+    }
+
+    throw new NotFoundException(
+      'Ticket not found for this event',
+    );
   }
 
   async getStats() {
-    const counts = await Promise.all([
-      this.prisma.event.count(),
-      this.prisma.registration.count(),
-      this.prisma.registration.count({ where: { checkedInAt: { not: null } } }),
-    ]);
-    const [totalEvents, totalRegistrations, totalCheckedIn] = counts;
-    return { totalEvents, totalRegistrations, totalCheckedIn };
+    const [events, groups] = await this.prisma.$transaction(
+      [
+        this.prisma.event.findMany({
+          select: {
+            id: true,
+          },
+        }),
+
+        this.prisma.registration.groupBy({
+          by: ['eventId'],
+          _count: {
+            _all: true,
+            checkedInAt: true,
+          },
+        }),
+      ],
+      {
+        isolationLevel: 'RepeatableRead',
+      },
+    );
+
+    const countsByEvent = new Map(
+      groups.map(
+        (group) => [group.eventId, group._count] as const,
+      ),
+    );
+
+    const perEvent = events.map(({ id }) => {
+      const counts = countsByEvent.get(id);
+
+      return {
+        eventId: id,
+        registeredCount: counts?._all ?? 0,
+        checkedInCount: counts?.checkedInAt ?? 0,
+      };
+    });
+
+    return {
+      totalEvents: events.length,
+
+      totalRegistrations: perEvent.reduce(
+        (sum, event) => sum + event.registeredCount,
+        0,
+      ),
+
+      totalCheckedIn: perEvent.reduce(
+        (sum, event) => sum + event.checkedInCount,
+        0,
+      ),
+
+      perEvent,
+    };
   }
 
   private formatRegistration({
@@ -73,7 +155,9 @@ export class AttendanceService {
     registeredAt,
     checkedInAt,
     ...registration
-  }: Prisma.RegistrationGetPayload<{ select: typeof registrationSelect }>) {
+  }: Prisma.RegistrationGetPayload<{
+    select: typeof registrationSelect;
+  }>) {
     return {
       ...registration,
       participantName: user.name,
