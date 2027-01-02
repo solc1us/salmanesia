@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import EventCard from '../components/EventCard.jsx'
 import { apiRequest } from '../lib/api.js'
@@ -28,61 +28,44 @@ export default function ExploreEventsPage() {
   const query = searchParams.get('q') ?? ''
   const parsedPage = Number(searchParams.get('page'))
   const currentPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1
-  const [debouncedFilters, setDebouncedFilters] = useState(() => ({
-    search: searchParams.get('q')?.trim() ?? '',
-    category: selectedCategory,
-    city: selectedCity,
-    status: selectedStatus,
-  }))
+  const filters = new URLSearchParams()
+  if (query.trim()) filters.set('search', query.trim())
+  if (selectedCategory) filters.set('category', selectedCategory)
+  if (selectedCity.trim()) filters.set('city', selectedCity.trim())
+  if (selectedStatus) filters.set('status', selectedStatus)
+  const filterKey = filters.toString()
   const [events, setEvents] = useState([])
   const [pagination, setPagination] = useState({ page: 1, limit: PAGE_SIZE, total: 0 })
-  const [loading, setLoading] = useState(true)
+  const [completedKey, setCompletedKey] = useState(null)
   const [error, setError] = useState('')
   const [filterReloadKey, setFilterReloadKey] = useState(0)
-  const hasActiveFilters = Boolean(
-    query.trim() || selectedCategory || selectedCity || selectedStatus,
-  )
-  const activeRequest = useRef(null)
+  const hasActiveFilters = Boolean(filterKey)
+  const requestKey = `${currentPage}:${filterReloadKey}:${filterKey}`
+  const loading = completedKey !== requestKey
+  const lastFilters = useRef(filterKey)
+
+  // Read the latest router setter without restarting the request on URL-only edits.
+  const correctPage = useEffectEvent((page) => {
+    const next = new URLSearchParams(searchParams)
+    if (page === 1) next.delete('page')
+    else next.set('page', String(page))
+    setSearchParams(next, { replace: true })
+  })
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      const nextFilters = {
-        search: query.trim(),
-        category: selectedCategory,
-        city: selectedCity,
-        status: selectedStatus,
-      }
-      setDebouncedFilters((current) =>
-        current.search === nextFilters.search &&
-        current.category === nextFilters.category &&
-        current.city === nextFilters.city &&
-        current.status === nextFilters.status
-          ? current
-          : nextFilters,
-      )
-    }, 350)
-
-    return () => clearTimeout(timeout)
-  }, [query, selectedCategory, selectedCity, selectedStatus])
-
-  useEffect(() => {
-    const { search, category, city, status } = debouncedFilters
-
+    if (!loading) return
     const controller = new AbortController()
-    activeRequest.current = controller
-    const params = new URLSearchParams()
-    if (search) params.set('search', search)
-    if (category) params.set('category', category)
-    if (city) params.set('city', city)
-    if (status) params.set('status', status)
+    const params = new URLSearchParams(filterKey)
     params.set('page', String(currentPage))
     params.set('limit', String(PAGE_SIZE))
 
     async function loadFilteredEvents() {
+      lastFilters.current = filterKey
       try {
         const result = await apiRequest(`/events?${params.toString()}`, {
           signal: controller.signal,
         })
+        if (controller.signal.aborted) return
         if (
           !result ||
           !Array.isArray(result.items) ||
@@ -95,12 +78,7 @@ export default function ExploreEventsPage() {
         const lastPage = Math.max(1, Math.ceil(result.total / result.limit))
         if (currentPage > lastPage) {
           controller.abort()
-          setSearchParams((currentParams) => {
-            const nextParams = new URLSearchParams(currentParams)
-            if (lastPage === 1) nextParams.delete('page')
-            else nextParams.set('page', String(lastPage))
-            return nextParams
-          })
+          correctPage(lastPage)
           return
         }
         setEvents(result.items)
@@ -111,13 +89,18 @@ export default function ExploreEventsPage() {
           setError(requestError.message || 'Filter event gagal dimuat.')
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!controller.signal.aborted) setCompletedKey(requestKey)
       }
     }
 
-    void loadFilteredEvents()
-    return () => controller.abort()
-  }, [debouncedFilters, filterReloadKey, currentPage, setSearchParams])
+    // Page changes and retries stay immediate. Only changed filters wait 350 ms.
+    const delay = lastFilters.current === filterKey ? 0 : 350
+    const timer = setTimeout(loadFilteredEvents, delay)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [filterKey, currentPage, requestKey, loading])
 
   function updateFilters(nextQuery, nextCategory, nextCity, nextStatus) {
     const nextParams = new URLSearchParams()
@@ -125,26 +108,26 @@ export default function ExploreEventsPage() {
     if (nextCategory) nextParams.set('category', nextCategory)
     if (nextCity) nextParams.set('city', nextCity)
     if (nextStatus) nextParams.set('status', nextStatus)
+    if (
+      currentPage > 1 &&
+      nextQuery.trim() === query.trim() &&
+      nextCategory === selectedCategory &&
+      nextCity.trim() === selectedCity.trim() &&
+      nextStatus === selectedStatus
+    ) {
+      nextParams.set('page', String(currentPage))
+    }
     setSearchParams(nextParams)
-
-    activeRequest.current?.abort()
-    setLoading(true)
-    setError('')
   }
 
   function changePage(nextPage) {
     const nextParams = new URLSearchParams(searchParams)
     if (nextPage === 1) nextParams.delete('page')
     else nextParams.set('page', String(nextPage))
-    activeRequest.current?.abort()
     setSearchParams(nextParams)
-    setLoading(true)
-    setError('')
   }
 
   function retry() {
-    setLoading(true)
-    setError('')
     setFilterReloadKey((key) => key + 1)
   }
 
@@ -207,7 +190,7 @@ export default function ExploreEventsPage() {
       </div>
 
       {loading && <p role="status" className="mt-6 rounded-xl border border-slate-200 bg-white p-6">Memuat event...</p>}
-      {error && <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">
+      {!loading && error && <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">
         <p>{error}</p>
         <Button type="button" variant="outline" onClick={retry} className="mt-4 min-h-11 bg-white">Coba lagi</Button>
       </div>}

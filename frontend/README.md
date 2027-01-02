@@ -13,7 +13,15 @@ npm run lint
 npm run build
 ```
 
-Vite meneruskan `/api` ke backend lokal. Atur `API_PROXY_TARGET` jika port berbeda. Untuk build hosting, `VITE_API_BASE_URL` menunjuk ke URL backend termasuk `/api`; arahkan rute frontend ke `index.html` agar refresh URL langsung berfungsi. Jangan menaruh rahasia dalam variabel `VITE_*`.
+Jalankan [backend](../backend/README.md) di terminal terpisah. Vite meneruskan `/api` ke `http://127.0.0.1:3000`. Atur `API_PROXY_TARGET` jika port berbeda. Di Vercel pilih direktori `frontend/`, build `npm run build`, keluaran `dist/` dan `VITE_API_BASE_URL=https://salmanesia-api.vercel.app/api`. `vercel.json` mengarahkan rute SPA ke `index.html`. Pastikan `CORS_ORIGINS` backend mencantumkan origin frontend. Jangan taruh kredensial database, CA, JWT secret atau kunci Groq dalam `VITE_*`.
+
+## Navigasi dan pemeriksaan manual
+
+- `/` menampilkan maksimal tiga event mendatang menurut tanggal, jam mulai dan ID. Event hari ini mengikuti tanggal Jakarta, termasuk jika jam mulai sudah lewat. Poster memakai `EventCover` bila gambar tidak tersedia.
+- `/events` menyimpan `q`, `category`, `city`, `status` dan `page` di URL. Di build produksi, buka Network, tunggu daftar awal, lalu ketik `React` dengan jeda antartombol kurang dari 350 ms. Harapkan satu permintaan setelah berhenti mengetik. Periksa juga hapus cepat, halaman berikutnya, kembali/maju, dan **Coba lagi** saat permintaan gagal.
+- `/events/:eventId` menampilkan detail. USER dapat mendaftar dan membuka `/tickets`; pembatalan hanya sebelum waktu mulai di Jakarta dan sebelum check-in.
+- ADMIN membuka statistik di `/creator`, membuat event di `/creator/events/new`, mengedit di `/creator/events/:eventId/edit` dan mengelola kehadiran di `/creator/events/:eventId/participants`.
+- [Salma AI](../docs/salma-ai.md) memakai API backend untuk chat dan pembuatan deskripsi. Lihat [tanggung jawab tim](../docs/team-task.md) untuk pemilik tiap fitur.
 
 ## Sesi dan data
 

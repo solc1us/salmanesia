@@ -2,9 +2,22 @@
 
 Gunakan [setup backend](../README.md#backend) untuk instalasi, build, dan menjalankan server. `AppModule` mendaftarkan kelima modul fitur (Auth, Events, Registrations, Attendance, dan Chat) serta health check. Semua modul memakai `PrismaService` yang sama dengan pool maksimal dua koneksi per instance. Guard JWT dan admin disediakan oleh `AuthModule`. Lihat [kontrak 17 operasi API](../docs/API.md).
 
-## Fondasi UAS
+## API dan pengujian
 
-Jalankan `npm test` untuk Vitest dengan mock Prisma dan Groq. Swagger tersedia di /api/docs dan OpenAPI di /api/docs-json. Ikuti [panduan tim](../docs/PHASE-4.md) untuk konfigurasi CORS, pembagian tugas dan deployment. Konfigurasi TLS development di bawah tidak digunakan bila NODE_ENV=production. Pada production, set CORS_ORIGINS dan gunakan sertifikat yang dapat diverifikasi untuk runtime serta Prisma CLI.
+Dari `backend/`, jalankan `npm ci`, lalu `npm run build` dan `npm run start:dev`. Build produksi dijalankan dengan `npm run start:prod`. Buka [Swagger lokal](http://localhost:3000/api/docs) atau [OpenAPI JSON](http://localhost:3000/api/docs-json). Swagger memuat CSS dan JavaScript lokal dari `swagger-ui-dist` yang terpasang bersama Nest Swagger. Dari 17 operasi, 12 memerlukan Bearer JWT. Gunakan **Authorize** dengan access token akun uji. Lihat [integrasi Phase 8](../docs/PHASE-8.md) dan [pembagian tugas](../docs/team-task.md).
+
+```sh
+npm run lint
+npm run build
+npm test
+npx tsc --noEmit
+```
+
+Vitest menguji layanan dengan mock Prisma dan Groq serta memeriksa DTO dan kebijakan TLS. Untuk uji HTTP lintas modul setelah build, jalankan `node --test test/attendance.postgres.mjs` sebagai pengguna non-root dengan `initdb`, `pg_ctl` dan `psql` di PATH. Uji ini membuat klaster PostgreSQL sementara di loopback, menerapkan SQL awal hanya di sana, menguji izin USER, pembatalan, scan bersamaan dan statistik, lalu menghentikan dan menghapus klaster. Tidak diperlukan kredensial Supabase.
+
+## Deployment backend
+
+Gunakan direktori `backend/` di Vercel. Atur `NODE_ENV=production`, `CORS_ORIGINS` (daftar origin dipisahkan koma tanpa garis miring akhir, misalnya `https://salmanesia.vercel.app`), `DATABASE_URL`, `JWT_SECRET` dan variabel opsional di bawah. Jangan pasang kredensial pemilik schema atau password seed pada server runtime. Setelah deployment, periksa `/api/health`, `/api/docs-json`, tombol **Authorize** dan ketiga aset `swagger-ui.css`, `swagger-ui-bundle.js`, `swagger-ui-standalone-preset.js` di `/api/docs/`. Respons HTML saja tidak membuktikan UI berfungsi.
 
 ## Setup Supabase khusus koordinator
 
@@ -32,7 +45,13 @@ Siapkan `backend/.env` lokal dari `.env.example`. Untuk Session Pooler, gunakan 
 | `GROQ_API_KEY`, `GROQ_MODEL` | Wajib untuk Salma AI. Isi key Groq dan ID model yang mendukung Chat Completions. Jika kosong, `POST /api/chat` mengembalikan `503`. [Groq API](https://console.groq.com/docs/api-reference#chat) |
 | `SEED_ADMIN_PASSWORD`, `SEED_USER_PASSWORD` | Password akun demo backend, masing-masing maksimal 72 byte UTF-8. Dibutuhkan saat seeding. |
 
-**Batasan TLS development.** Runtime memakai `sslmode=no-verify`. Prisma CLI memakai `sslmode=require` dan `sslaccept=accept_invalid_certs`. Koneksi tetap memakai TLS dengan verifikasi identitas server dilewati. Pihak yang menyadap koneksi secara aktif bisa menyamar sebagai server. Gunakan konfigurasi ini hanya untuk komputer lab dan data dummy. [Prisma tentang opsi TLS](https://www.prisma.io/postgres/ssl-connection-error)
+### TLS PostgreSQL
+
+- `DATABASE_SSL_MODE` secara bawaan `verify-full`. Runtime memeriksa sertifikat dan nama host; Prisma CLI memakai `sslmode=require` dengan `sslaccept=strict`. Opsi TLS pada URL diganti oleh konfigurasi aplikasi. Gunakan nama host persis dari **Connect**, bukan alamat IP pengganti.
+- Biarkan `DATABASE_CA_CERT` kosong bila rantai sertifikat sudah dipercaya. Jika diperlukan, ambil sertifikat CA resmi untuk endpoint Supabase yang dipakai, lalu isi variabel backend ini dengan PEM lengkap (baris asli atau `\n` literal), termasuk penanda `BEGIN CERTIFICATE` dan `END CERTIFICATE`. Jangan mengisi private key. CLI menulis CA ke berkas sementara selama proses berlangsung. Periksa rantai kepercayaan untuk host runtime **dan** host `DIRECT_URL` bila berbeda.
+- Hanya untuk PostgreSQL lokal tanpa TLS, gunakan `NODE_ENV=development` atau `test` bersama `DATABASE_SSL_MODE=disable` dan host loopback. Jangan gunakan pengaturan ini di Vercel. Jika verifikasi gagal, periksa CA, masa berlaku dan kecocokan hostname; jangan menonaktifkan verifikasi global.
+
+### Persiapan database baru
 
 Untuk database development baru, koordinator menerapkan migrasi awal dari `backend/`.
 

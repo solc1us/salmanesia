@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
+import { isSerializationConflict } from '../prisma/serialization-conflict.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const registrationSelect = {
@@ -162,12 +163,7 @@ export class RegistrationsService {
           isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         });
       } catch (error) {
-        if (
-          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-          error.code !== 'P2034'
-        ) {
-          throw error;
-        }
+        if (!isSerializationConflict(error)) throw error;
       }
     }
     throw new ConflictException(conflictMessage);

@@ -76,6 +76,18 @@ function prismaError(code: string) {
   });
 }
 
+function adapterError(
+  originalCode = '40001',
+  kind = 'TransactionWriteConflict',
+) {
+  return Object.assign(
+    new Error('Mock adapter error', { cause: { originalCode, kind } }),
+    {
+      name: 'DriverAdapterError',
+    },
+  );
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-19T12:00:00.000Z'));
@@ -176,6 +188,79 @@ describe('Registration', () => {
       expectedRegistration,
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('replays the whole transaction when the adapter rejects the commit', async () => {
+    const { prisma, service } = fixture();
+    const run = prisma.$transaction.getMockImplementation();
+    if (!run) throw new Error('Missing transaction mock');
+    prisma.$transaction.mockImplementationOnce(async (callback) => {
+      await run(callback);
+      throw adapterError();
+    });
+    await expect(service.register(eventId, userId)).resolves.toEqual(
+      expectedRegistration,
+    );
+    expect(prisma.event.findUnique).toHaveBeenCalledTimes(2);
+    expect(prisma.registration.create).toHaveBeenCalledTimes(2);
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
+  });
+
+  it.each([{ kind: 'TransactionWriteConflict' }, { originalCode: '40001' }])(
+    'recognizes a single adapter discriminator %j',
+    async (cause) => {
+      const { prisma, service } = fixture();
+      prisma.$transaction.mockRejectedValueOnce(
+        Object.assign(new Error('adapter', { cause }), {
+          name: 'DriverAdapterError',
+        }),
+      );
+      await expect(service.register(eventId, userId)).resolves.toEqual(
+        expectedRegistration,
+      );
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('returns 409 after three adapter conflicts', async () => {
+    const { prisma, service } = fixture();
+    prisma.$transaction.mockRejectedValue(adapterError());
+    await expect(service.register(eventId, userId)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads capacity again when another transaction takes the final seat', async () => {
+    const { prisma, service } = fixture();
+    prisma.event.findUnique
+      .mockResolvedValueOnce({ ...event, capacity: 2 })
+      .mockResolvedValueOnce({
+        ...event,
+        capacity: 2,
+        _count: { registrations: 2 },
+      });
+    prisma.registration.create.mockRejectedValueOnce(adapterError());
+    await expect(service.register(eventId, userId)).rejects.toMatchObject({
+      status: 409,
+      message: 'Event is full',
+    });
+    expect(prisma.event.findUnique).toHaveBeenCalledTimes(2);
+    expect(prisma.registration.create).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    prismaError('P2024'),
+    adapterError('23505', 'UniqueConstraintViolation'),
+    adapterError('08006', 'Other'),
+    new Error('TransactionWriteConflict'),
+  ])('propagates unrelated failures without retrying: %s', async (error) => {
+    const { prisma, service } = fixture();
+    prisma.$transaction.mockRejectedValue(error);
+    await expect(service.register(eventId, userId)).rejects.toBe(error);
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
   });
 
   it('returns 409 after three serialization failures', async () => {
@@ -331,19 +416,22 @@ describe('Cancellation', () => {
     expect(prisma.registration.deleteMany).toHaveBeenCalledOnce();
   });
 
-  it('rechecks the ticket after a serialization failure instead of deleting a checked-in ticket', async () => {
-    const { prisma, service } = cancellationFixture();
-    prisma.registration.deleteMany.mockRejectedValueOnce(prismaError('P2034'));
-    prisma.registration.findUnique
-      .mockResolvedValueOnce({ checkedInAt: null, event })
-      .mockResolvedValueOnce({ checkedInAt: new Date(), event });
-    await expect(service.cancel(id, userId)).rejects.toMatchObject({
-      status: 409,
-      message: 'Ticket is already checked in',
-    });
-    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-    expect(prisma.registration.deleteMany).toHaveBeenCalledOnce();
-  });
+  it.each([prismaError('P2034'), adapterError()])(
+    'rechecks attendance after %s instead of deleting a checked-in ticket',
+    async (error) => {
+      const { prisma, service } = cancellationFixture();
+      prisma.registration.deleteMany.mockRejectedValueOnce(error);
+      prisma.registration.findUnique
+        .mockResolvedValueOnce({ checkedInAt: null, event })
+        .mockResolvedValueOnce({ checkedInAt: new Date(), event });
+      await expect(service.cancel(id, userId)).rejects.toMatchObject({
+        status: 409,
+        message: 'Ticket is already checked in',
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(prisma.registration.deleteMany).toHaveBeenCalledOnce();
+    },
+  );
 
   it('returns 409 if cancellation exhausts its retry budget', async () => {
     const { prisma, service } = cancellationFixture();

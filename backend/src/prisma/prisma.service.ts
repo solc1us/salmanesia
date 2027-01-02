@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { databaseConnection } from './database-tls.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 
 @Injectable()
@@ -13,19 +14,18 @@ export class PrismaService
   implements OnModuleInit, OnApplicationShutdown
 {
   constructor(config: ConfigService) {
-    const url = URL.parse(config.get<string>('DATABASE_URL') ?? '');
-
-    if (!url || !['postgres:', 'postgresql:'].includes(url.protocol)) {
-      throw new Error('DATABASE_URL must be a PostgreSQL connection URL');
-    }
-
-    url.searchParams.delete('schema');
-    url.searchParams.set('sslmode', 'no-verify');
+    const { url, ssl } = databaseConnection(
+      config.get<string>('DATABASE_URL') ?? '',
+      config.get<string>('DATABASE_CA_CERT'),
+      config.get<string>('DATABASE_SSL_MODE'),
+      config.get<string>('NODE_ENV'),
+    );
 
     super({
       adapter: new PrismaPg(
         {
           connectionString: url.href,
+          ssl,
           max: 2,
           connectionTimeoutMillis: 5_000,
         },

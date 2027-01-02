@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateEventDto, UpdateEventDto } from '../src/events/event.dto.js';
 import { FindEventsQueryDto } from '../src/events/find-events-query.dto.js';
 import { EventsService } from '../src/events/events.service.js';
+import { Prisma } from '../src/generated/prisma/client.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 
 const validEvent = {
@@ -127,6 +128,115 @@ describe('EventsService', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  const pipe = new ValidationPipe({
+    transform: true,
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  const create = async (body: unknown) => {
+    const dto: CreateEventDto = await pipe.transform(body, {
+      type: 'body',
+      metatype: CreateEventDto,
+    });
+    return service.create(dto);
+  };
+  const patch = async (body: unknown) => {
+    const dto: UpdateEventDto = await pipe.transform(body, {
+      type: 'body',
+      metatype: UpdateEventDto,
+    });
+    return service.update('evt-001', dto);
+  };
+
+  it('defaults an omitted transformed image only on create', async () => {
+    eventModel.create.mockResolvedValue(eventRow());
+    await create(validEvent);
+    expect(eventModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ image: '' }) }),
+    );
+    eventModel.update.mockResolvedValue(
+      eventRow({ image: 'https://example.org/old.png' }),
+    );
+    await patch({ city: 'Depok' });
+    expect(eventModel.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { city: 'Depok' } }),
+    );
+  });
+  it.each(['', 'https://example.org/a.png', 'http://example.org/b.jpg'])(
+    'writes explicit image %j',
+    async (image) => {
+      eventModel.create.mockResolvedValue(eventRow({ image }));
+      eventModel.update.mockResolvedValue(eventRow({ image }));
+      await create({ ...validEvent, image });
+      await patch({ image });
+      for (const write of [eventModel.create, eventModel.update])
+        expect(write).toHaveBeenCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ image }) }),
+        );
+    },
+  );
+  it.each([null, 42, 'invalid', 'ftp://example.org/a'])(
+    'rejects image %j before writing',
+    async (image) => {
+      await expect(create({ ...validEvent, image })).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(patch({ image })).rejects.toMatchObject({ status: 400 });
+      expect(eventModel.create).not.toHaveBeenCalled();
+      expect(eventModel.update).not.toHaveBeenCalled();
+    },
+  );
+  const conflict = Object.assign(
+    new Error('commit', {
+      cause: { kind: 'TransactionWriteConflict', originalCode: '40001' },
+    }),
+    { name: 'DriverAdapterError' },
+  );
+  it.each([
+    conflict,
+    new Prisma.PrismaClientKnownRequestError('commit', {
+      code: 'P2034',
+      clientVersion: 'test',
+    }),
+  ])('retries a serializable capacity change after %s', async (error) => {
+    transaction
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce(eventRow({ capacity: 4 }));
+    await expect(patch({ capacity: 4 })).resolves.toMatchObject({
+      capacity: 4,
+    });
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect(transaction).toHaveBeenLastCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
+  });
+
+  it('rechecks participant count when retrying capacity updates', async () => {
+    transaction.mockImplementation(
+      (work: (tx: { event: typeof eventModel }) => Promise<unknown>) =>
+        work({ event: eventModel }),
+    );
+    eventModel.findUnique
+      .mockResolvedValueOnce(eventRow())
+      .mockResolvedValueOnce(eventRow({ _count: { registrations: 3 } }));
+    eventModel.update.mockRejectedValueOnce(conflict);
+    await expect(patch({ capacity: 2 })).rejects.toMatchObject({
+      status: 409,
+      message: 'Capacity cannot be below the number of registrations',
+    });
+    expect(eventModel.findUnique).toHaveBeenCalledTimes(2);
+    expect(eventModel.update).toHaveBeenCalledOnce();
+  });
+  it('limits capacity retries and does not retry unrelated failures', async () => {
+    transaction.mockRejectedValue(conflict);
+    await expect(patch({ capacity: 4 })).rejects.toMatchObject({ status: 409 });
+    expect(transaction).toHaveBeenCalledTimes(3);
+    const offline = new Error('offline');
+    transaction.mockRejectedValue(offline);
+    await expect(patch({ capacity: 4 })).rejects.toBe(offline);
+    expect(transaction).toHaveBeenCalledTimes(4);
   });
 
   it('creates an event and formats date, time, and capacity counts', async () => {

@@ -19,7 +19,7 @@ export default function LandingPage() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    apiRequest('/events', { signal })
+    apiRequest('/events?status=upcoming', { signal })
       .then((data) => {
         if (!Array.isArray(data)) throw new Error('Invalid event list')
         if (!signal.aborted) setEvents(data)
@@ -104,7 +104,7 @@ export default function LandingPage() {
       <section aria-labelledby="featured-events-title">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold text-teal-700">Pilihan minggu ini</p>
+            <p className="text-sm font-semibold text-teal-700">Event Mendatang</p>
             <h2 id="featured-events-title" className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Event unggulan</h2>
           </div>
           <Button asChild variant="outline" className="min-h-11 bg-white"><Link to="/events">Lihat semua event</Link></Button>
@@ -113,7 +113,7 @@ export default function LandingPage() {
         {error && <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">{error}</p>}
         {!loading && !error && (
           featuredEvents.length === 0 ? (
-            <p className="mt-6 rounded-xl border border-slate-200 bg-white p-6">Belum ada event untuk ditampilkan.</p>
+            <p className="mt-6 rounded-xl border border-slate-200 bg-white p-6">Belum ada event mendatang. Silakan cek kembali nanti.</p>
           ) : (
             <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {featuredEvents.map((event) => (

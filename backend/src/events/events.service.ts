@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isSerializationConflict } from '../prisma/serialization-conflict.js';
 import type { CreateEventDto, UpdateEventDto } from './event.dto.js';
 import type { FindEventsQueryDto } from './find-events-query.dto.js';
 
@@ -159,13 +160,14 @@ export class EventsService {
         );
         return this.formatEvent(event);
       } catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
-          throw error;
-        }
-        if (error.code === 'P2025') {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2025'
+        ) {
           throw new NotFoundException('Event not found');
         }
-        if (capacity === undefined || error.code !== 'P2034') throw error;
+        if (capacity === undefined || !isSerializationConflict(error))
+          throw error;
       }
     }
 
@@ -250,6 +252,8 @@ export class EventsService {
           data.startTime = new Date(`1970-01-01T${value}:00Z`);
           break;
         case 'image':
+          // A transformed DTO may own an undefined field even when JSON omitted it.
+          if (value === undefined) break;
           if (typeof value !== 'string') {
             throw new BadRequestException('image must be a string');
           }
