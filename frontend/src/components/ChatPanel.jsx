@@ -80,9 +80,9 @@ export default function ChatPanel() {
       )}
       <div ref={log} role="log" aria-label="Percakapan dengan Salma AI" className="max-h-80 space-y-2 overflow-auto">
         {messages.map((entry, index) => (
-          <div key={index} className={entry.role === 'user' ? 'ml-auto w-fit max-w-[90%] rounded-xl bg-teal-800 p-3 text-white' : 'w-fit max-w-[90%] rounded-xl bg-slate-100 p-3'}>
-            <p className="text-xs font-semibold">{entry.role === 'user' ? 'Kamu' : 'Salma AI'}</p>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm">{entry.content}</p>
+          <div key={index} className={entry.role === 'user' ? 'ml-auto w-fit max-w-[90%] rounded-xl bg-teal-800 p-3' : 'w-fit max-w-[90%] rounded-xl bg-slate-100 p-3'}>
+            <p className={`text-xs font-semibold ${entry.role === 'user' ? 'text-white' : ''}`}>{entry.role === 'user' ? 'Kamu' : 'Salma AI'}</p>
+            <p className={`mt-1 whitespace-pre-wrap break-words text-sm ${entry.role === 'user' ? 'text-white' : ''}`}>{entry.content}</p>
           </div>
         ))}
         {pending && <p role="status" className="text-sm text-teal-800">Salma sedang menjawab...</p>}
